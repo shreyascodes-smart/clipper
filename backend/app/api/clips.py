@@ -155,3 +155,23 @@ async def update_clip(clip_id: str, payload: dict):
         await session.commit()
         await session.refresh(clip)
     return ClipOut.model_validate(clip)
+
+
+@router.post("/clips/{clip_id}/rerender")
+async def rerender_clip(clip_id: str):
+    """Re-render an existing clip in place (no duplicate clip record)."""
+    import uuid
+    async with async_session_factory() as session:
+        clip = await session.get(Clip, clip_id)
+        if not clip:
+            raise HTTPException(status_code=404, detail="Clip not found")
+        project_id = clip.project_id
+        clip.status = "queued"
+        clip.error = None
+        await session.commit()
+    job_id = uuid.uuid4().hex
+    await job_manager.create(
+        job_id, "RENDER_CLIP", project_id=project_id, total=100,
+        result={"clip_id": clip_id, "project_id": project_id},
+    )
+    return {"clip_id": clip_id, "job_id": job_id, "status": "QUEUED"}

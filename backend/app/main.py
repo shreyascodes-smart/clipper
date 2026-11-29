@@ -16,7 +16,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.api import projects, analysis, clips, jobs, settings as settings_router
+from app.api import projects, analysis, clips, jobs, settings as settings_router, system
 from app.core.config import get_settings
 from app.core.logging import setup_logging
 from app.db.session import init_db
@@ -49,6 +49,7 @@ app.include_router(analysis.router, prefix="/api")
 app.include_router(clips.router, prefix="/api")
 app.include_router(jobs.router, prefix="/api")
 app.include_router(settings_router.router, prefix="/api")
+app.include_router(system.router, prefix="/api")
 
 # Serve project assets (clips, thumbnails, transcripts) for previews/downloads
 app.mount("/api/data", StaticFiles(directory=settings.DATA_DIR), name="data")

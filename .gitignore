@@ -87,7 +87,10 @@ frontend-install.log
 frontend-install.err
 backend.log
 backend.err
+frontend.log
+frontend.err
 e2e_output.log
+e2e_*.txt
 
 # OS generated
 .DS_Store

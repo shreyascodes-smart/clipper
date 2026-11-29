@@ -2,7 +2,7 @@
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 
@@ -10,7 +10,8 @@ from app.core.config import get_settings
 from app.db.models import Project
 from app.db.session import async_session_factory
 from app.schemas.project import ProjectCreate, ProjectOut, ProjectUpdate
-from app.services.ingestion import ingest_source_async, sanitize_youtube_url, is_youtube_url
+from app.services.ingestion import ingest_source_async, sanitize_youtube_url, is_youtube_url, save_upload
+from app.services.storage import ensure_project_dirs
 from app.services.jobs import JobManager
 from app.services.storage import ensure_project_dirs, save_manifest, unique_id
 
@@ -41,7 +42,6 @@ async def list_projects():
 
 @router.post("/projects")
 async def create_project(
-    background_tasks: BackgroundTasks,
     name: str = Form(...),
     source_url: Optional[str] = Form(None),
     file: Optional[UploadFile] = File(None),
@@ -52,11 +52,15 @@ async def create_project(
         source_url = sanitize_youtube_url(source_url)
         if not is_youtube_url(source_url):
             raise HTTPException(status_code=400, detail="Only YouTube URLs are supported for URL ingestion")
-    file_bytes = None
-    filename = None
+
+    # Persist an uploaded file synchronously (fast write) and record its path for the worker.
+    saved_source_path = None
     if file:
+        from app.services.ingestion import save_upload
+        from app.services.storage import ensure_project_dirs
         file_bytes = await file.read()
-        filename = file.filename
+        dirs = ensure_project_dirs(project_id)
+        saved_source_path = str(save_upload(file_bytes, file.filename, dirs["source"]))
 
     async with async_session_factory() as session:
         project = Project(
@@ -69,34 +73,14 @@ async def create_project(
         await session.commit()
         await session.refresh(project)
 
-    async def run_ingest():
-        job_id = unique_id()
-        await job_manager.create(job_id, "INGEST", project_id=project_id)
-        try:
-            if source_url:
-                info = await ingest_source_async(project_id, source_url, None, None)
-            else:
-                info = ingest_source(project_id, None, file_bytes, filename)
-            async with async_session_factory() as session:
-                proj = await session.get(Project, project_id)
-                proj.source_path = info["source_path"]
-                proj.source_duration = info["duration"]
-                proj.source_width = info["width"]
-                proj.source_height = info["height"]
-                proj.source_fps = info["fps"]
-                proj.status = "ingested"
-                proj.manifest = info
-                await session.commit()
-            await job_manager.update_progress(job_id, status="COMPLETED", progress=100, message="Ingested")
-        except Exception as exc:  # noqa
-            async with async_session_factory() as session:
-                proj = await session.get(Project, project_id)
-                proj.status = "failed"
-                await session.commit()
-            await job_manager.update_progress(job_id, status="FAILED", error=str(exc))
-
-    background_tasks.add_task(run_ingest)
-    return {"id": project_id, "name": name, "status": "ingesting", "job_started": True}
+    # Single dispatch mechanism: enqueue an INGEST job; the worker processes it.
+    from app.services.jobs import job_manager as _jm
+    job_id = unique_id()
+    await _jm.create(
+        job_id, "INGEST", project_id=project_id,
+        result={"source_path": saved_source_path} if saved_source_path else None,
+    )
+    return {"id": project_id, "name": name, "status": "ingesting", "job_started": True, "job_id": job_id}
 
 
 @router.get("/projects/{project_id}")

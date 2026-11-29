@@ -58,7 +58,7 @@ async def _dispatch(job) -> None:
     job_id = job.id
     try:
         if job.type == "INGEST":
-            await _handle_ingest(job_id, job.project_id)
+            await _handle_ingest(job, job_id)
         elif job.type == "ANALYZE":
             from app.api.analysis import run_analysis_pipeline
             await run_analysis_pipeline(job_id, job.project_id)
@@ -72,31 +72,57 @@ async def _dispatch(job) -> None:
         await job_manager.update_progress(job_id, status=JobStatus.FAILED, error=str(exc))
 
 
-async def _handle_ingest(job_id: str, project_id: str) -> None:
+async def _handle_ingest(job, job_id: str) -> None:
+    project_id = job.project_id
+    params = (job.result or {})
     async with async_session_factory() as session:
         project = await session.get(Project, project_id)
-        if not project or not project.source_url:
-            await job_manager.update_progress(job_id, status=JobStatus.FAILED, error="No source URL for project")
-            return
-        clean_url = sanitize_youtube_url(project.source_url)
-        if not is_youtube_url(clean_url):
-            await job_manager.update_progress(job_id, status=JobStatus.FAILED, error="Only YouTube URLs are supported for URL ingestion")
+        if not project:
+            await job_manager.update_progress(job_id, status=JobStatus.FAILED, error="Project not found")
             return
     await job_manager.update_progress(job_id, status="DOWNLOADING", progress=5, message="Downloading source")
-    info = await ingest_source_async(project_id, clean_url, None, None)
+    loop = asyncio.get_event_loop()
+    info = await loop.run_in_executor(None, _ingest_sync, project_id, params.get("source_path"), project.source_url)
     async with async_session_factory() as session:
         project = await session.get(Project, project_id)
-        project.source_path = info["source_path"]
-        project.source_duration = info["duration"]
-        project.source_width = info["width"]
-        project.source_height = info["height"]
-        project.source_fps = info["fps"]
-        project.status = "ingested"
-        project.manifest = info
-        await session.commit()
-    await job_manager.update_progress(job_id, status=JobStatus.COMPLETED, progress=100, message="Ingested")
+        if info.get("ok"):
+            project.source_path = info["source_path"]
+            project.source_duration = info["duration"]
+            project.source_width = info["width"]
+            project.source_height = info["height"]
+            project.source_fps = info["fps"]
+            project.status = "ingested"
+            project.manifest = info
+            await session.commit()
+            await job_manager.update_progress(job_id, status=JobStatus.COMPLETED, progress=100, message="Ingested")
+        else:
+            project.status = "failed"
+            await session.commit()
+            await job_manager.update_progress(job_id, status=JobStatus.FAILED, error=info.get("error", "ingestion failed"))
 
 
+def _ingest_sync(project_id: str, saved_source_path: Optional[str], source_url: Optional[str]) -> Dict[str, Any]:
+    """Synchronous ingestion helper (runs in executor). Handles uploaded files and YouTube URLs."""
+    from app.services.ingestion import ingest_source_async_result, probe
+    if saved_source_path:
+        src = Path(saved_source_path)
+        if not src.exists():
+            return {"ok": False, "error": f"uploaded file missing: {saved_source_path}"}
+        info = probe(src)
+        return {"ok": True, "source_path": str(src), "duration": info["duration"], "width": info["width"],
+                "height": info["height"], "fps": info["fps"]}
+    if source_url:
+        import asyncio
+        clean = sanitize_youtube_url(source_url)
+        if not is_youtube_url(clean):
+            return {"ok": False, "error": "Only YouTube URLs are supported for URL ingestion"}
+        try:
+            info = asyncio.run(ingest_source_async_result(project_id, clean))
+            info["ok"] = True
+            return info
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+    return {"ok": False, "error": "No source provided"}
 async def _handle_render_clip(job, job_id: str) -> None:
     params = job.result or {}
     clip_id = params["clip_id"]
@@ -117,6 +143,11 @@ async def _handle_render_clip(job, job_id: str) -> None:
 
     async def progress(pct: int, msg: str) -> None:
         await job_manager.update_progress(job_id, status="RENDERING", progress=pct, message=msg)
+        async with async_session_factory() as s2:
+            c2 = await s2.get(Clip, clip_id)
+            if c2:
+                c2.status = "rendering"
+                await s2.commit()
 
     result = render_clip(
         project_id=project_id,
@@ -132,6 +163,7 @@ async def _handle_render_clip(job, job_id: str) -> None:
         caption_style=settings_clip.get("caption_style", "clean-minimal"),
         crop_x=settings_clip.get("crop_x"),
         crop_y=settings_clip.get("crop_y"),
+        burn_captions=settings_clip.get("burn_captions", True),
         progress_cb=progress,
     )
     async with async_session_factory() as session:

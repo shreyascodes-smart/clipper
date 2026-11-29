@@ -12,7 +12,7 @@ from app.db.models import Candidate, Project
 from app.db.session import async_session_factory
 from app.schemas.candidate import CandidateOut, SegmentRequest
 from app.services.jobs import JobManager
-from app.services.rendering import face_positions, smooth_path
+from app.services.rendering import face_positions, smooth_crop_path
 from app.services.segmentation import generate_candidates
 from app.services.storage import load_manifest
 from app.services.transcription import Transcriber
@@ -34,22 +34,27 @@ async def start_analysis(project_id: str, req: Optional[SegmentRequest] = None):
 
     job_id = uuid.uuid4().hex
     await job_manager.create(job_id, "ANALYZE", project_id=project_id, total=100)
-    asyncio.create_task(run_analysis_pipeline(job_id, project_id, req))
+    # Single dispatch mechanism: the background worker picks up the QUEUED job.
+    # (Do NOT also run run_analysis_pipeline via create_task — that was a competing processor.)
     return {"job_id": job_id, "status": "QUEUED"}
 
 
 async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[SegmentRequest] = None):
+    loop = asyncio.get_event_loop()
     try:
         await job_manager.update_progress(job_id, status="TRANSCRIBING", progress=10, message="Transcribing audio")
         async with async_session_factory() as session:
             project = await session.get(Project, project_id)
-        result = transcriber.transcribe(Path(project.source_path), project_id)
+        # Run heavy CPU work off the event loop so the API stays responsive
+        result = await loop.run_in_executor(None, transcriber.transcribe, Path(project.source_path), project_id)
         await job_manager.update_progress(job_id, status="ANALYZING", progress=55, message="Detecting scenes")
         words = result["words"]
         scene_times: list = []
         try:
-            positions_raw = face_positions(Path(project.source_path), 0, project.source_duration or 0, sample_every=1.0)
-            scene_times = [p[0] for p in smooth_path(positions_raw)]
+            positions_raw = await loop.run_in_executor(
+                None, face_positions, Path(project.source_path), 0, project.source_duration or 0
+            )
+            scene_times = [p[0] for p in smooth_crop_path(positions_raw)]
         except Exception:
             scene_times = []
         await job_manager.update_progress(job_id, status="RANKING", progress=75, message="Ranking candidate moments")

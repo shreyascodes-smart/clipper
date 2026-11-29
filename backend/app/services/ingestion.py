@@ -2,11 +2,13 @@
 import asyncio
 import json
 import os
+import re
 import shutil
 import subprocess
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Optional
+from urllib.parse import urlparse, parse_qs, urlunparse
 
 from app.core.config import get_settings
 from app.core.logging import setup_logging
@@ -170,7 +172,6 @@ def save_upload(file_bytes: bytes, filename: str, dest_dir: Path) -> Path:
 
 
 def ingest_source(project_id: str, source_url: Optional[str], file_bytes: Optional[bytes], filename: Optional[str]) -> Dict[str, Any]:
-    """Main entry: resolve source to a local file and probe metadata."""
     dirs = ensure_project_dirs(project_id)
     source_dir = dirs["source"]
 
@@ -208,6 +209,15 @@ async def download_youtube_async(url: str, dest_dir: Path) -> Dict[str, Any]:
     """Async version of download_youtube that runs in a thread executor to avoid blocking the event loop."""
     loop = asyncio.get_event_loop()
     return await loop.run_in_executor(None, download_youtube, url, dest_dir)
+
+
+async def ingest_source_async_result(project_id: str, source_url: str) -> Dict[str, Any]:
+    """YouTube-only async ingestion that returns the info dict directly (no file-upload branch)."""
+    dirs = ensure_project_dirs(project_id)
+    source_dir = dirs["source"]
+    if not settings.YTDLP_ENABLED:
+        raise IngestionError("YouTube ingestion is disabled in settings")
+    return await download_youtube_async(source_url, source_dir)
 
 
 async def ingest_source_async(project_id: str, source_url: Optional[str], file_bytes: Optional[bytes], filename: Optional[str]) -> Dict[str, Any]:
