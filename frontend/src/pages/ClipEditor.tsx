@@ -1,0 +1,226 @@
+import { useEffect, useState } from "react";
+import { useParams } from "react-router-dom";
+import { api } from "../lib/api";
+import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
+import { ArrowLeft, Wand2 } from "lucide-react";
+
+const STYLES = [
+  "clean-minimal", "cinematic", "modern-podcast", "bold-creator", "high-contrast",
+  "editorial", "documentary", "dynamic-word-pop", "minimal-white", "premium-motion",
+];
+const MODES = ["auto", "center", "face", "custom", "split"];
+
+export default function ClipEditorPage() {
+  const { id } = useParams();
+  const [clip, setClip] = useState<any>(null);
+  const [settings, setSettings] = useState<any>({
+    width: 1080, height: 1920, fps: 30, reframe_mode: "auto",
+    caption_style: "clean-minimal", burn_captions: true,
+  });
+  const [draft, setDraft] = useState<any[]>([]);
+  const [history, setHistory] = useState<any[][]>([]);
+  const [editingWord, setEditingWord] = useState<number | null>(null);
+  const [status, setStatus] = useState<string>("");
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    load();
+  }, [id]);
+
+  async function load() {
+    const c = await api.getClip(id!);
+    setClip(c);
+    setSettings(c.settings || { width: 1080, height: 1920, fps: 30, reframe_mode: "auto", caption_style: "clean-minimal", burn_captions: true });
+    try {
+      const tr = await fetch(`/api/data/projects/${c.project_id}/transcripts/words.json`);
+      if (tr.ok) {
+        const data = await tr.json();
+        const ws = data.words.filter((w: any) => w.start >= (c.start_time || 0) && w.start <= (c.end_time || 0));
+        setDraft(ws.map((w: any) => ({ ...w })));
+      }
+    } catch (e) { /* transcript may not exist yet */ }
+  }
+
+  function pushHistory() {
+    setHistory((h) => [...h.slice(-19), draft.map((w: any) => ({ ...w }))]);
+  }
+
+  function updateWord(i: number, field: string, value: any) {
+    pushHistory();
+    const next = draft.map((w, idx) => idx === i ? { ...w, [field]: value } : w);
+    setDraft(next);
+  }
+
+  function undo() {
+    if (history.length === 0) return;
+    const prev = history[history.length - 1];
+    setHistory((h) => h.slice(0, -1));
+    setDraft(prev);
+  }
+
+  function timeStr(t: number) {
+    const m = Math.floor(t / 60);
+    const s = Math.floor(t % 60);
+    const cs = Math.round((t % 1) * 100);
+    return `${m}:${s.toString().padStart(2, "0")}.${cs.toString().padStart(2, "0")}`;
+  async function saveTranscript() {
+    if (!clip) return;
+    const full = draft.map((w: any) => ({ word: w.word, start: w.start, end: w.end, speaker: w.speaker || null }));
+    try {
+      await api.updateCandidate(clip.project_id, clip.candidate_id, {
+        transcript_excerpt: full.map((w) => w.word).join(" "),
+      });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 1500);
+    } catch (e) {
+      setStatus("Save failed");
+    }
+  }
+
+  async function saveAndRender() {
+    if (!clip) return;
+    setStatus("Saving settings…");
+    await api.updateClip(clip.id, {
+      start_time: clip.start_time,
+      end_time: clip.end_time,
+      width: settings.width,
+      height: settings.height,
+      fps: settings.fps,
+      settings: { ...settings },
+    });
+    const res = await api.createClip({
+      project_id: clip.project_id,
+      candidate_id: clip.candidate_id,
+      start_time: clip.start_time,
+      end_time: clip.end_time,
+      width: settings.width,
+      height: settings.height,
+      fps: settings.fps,
+      settings: { ...settings, caption_segments: draft },
+    });
+    setStatus(`Render queued (${res.clip_id.slice(0, 6)}…)`);
+    setTimeout(() => setStatus(""), 2500);
+  }
+
+  return (
+    <div className="flex flex-col h-full gap-4">
+      <div className="flex items-center gap-2">
+        <ArrowLeft className="w-4 h-4 cursor-pointer hover:text-primary" onClick={() => (window as any).history.back()} />
+        <h2 className="text-xl font-semibold">Clip Editor</h2>
+      </div>
+      {!clip && <div className="text-muted-foreground">Loading…</div>}
+      {clip && (
+        <div className="grid gap-4">
+          <div className="col-span-2 panel p-4 relative">
+            <video
+              className="w-full h-72 object-cover bg-black rounded-xl"
+              src={`/api/data/projects/${clip.project_id}/clips/${clip.id}.mp4`}
+              controls
+              autoLoadMetadata
+            />
+            <div className="absolute top-2 right-2 flex gap-2">
+              <Button size="sm" onClick={() => (window as any).location.reload()}>Refresh</Button>
+            </div>
+          </div>
+
+          <div className="col-span-2 grid gap-4 md:grid-cols-4">
+            <div className="col-span-2 panel p-4">
+              <div className="flex items-center justify-between mb-3">
+                <span className="font-semibold">Transcript — word-level timing</span>
+                <div className="flex gap-2">
+                  <Button size="sm" onClick={saveTranscript}>{saved ? "Saved" : "Save"}</Button>
+                  <Button size="sm" variant="outline" onClick={undo}>Undo</Button>
+                </div>
+              </div>
+              <div className="h-64 overflow-y-auto grid gap-1">
+                {draft.map((w, i) => (
+                  <div key={i} className="flex items-center gap-2 border-b border-border pb-1 last:border-0">
+                    <span className="w-16 text-xs font-mono text-muted-foreground">{timeStr(w.start)}</span>
+                    <input
+                      value={editingWord === i ? (w.editText || w.word) : w.word}
+                      onChange={(e) => {
+                        if (editingWord !== i) pushHistory();
+                        setEditingWord(i);
+                        updateWord(i, "editText", e.target.value);
+                      }}
+                      onBlur={() => {
+                        if (editingWord === i && w.editText != null) {
+                          updateWord(i, "word", w.editText);
+                          setEditingWord(null);
+                        }
+                      }}
+                      className="flex-1 text-sm bg-background border border-input rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-primary"
+                    />
+                    <span className="w-16 text-xs font-mono text-muted-foreground">{timeStr(w.end)}</span>
+                    <Input value={w.speaker || ""} onChange={(e) => updateWord(i, "speaker", e.target.value)} placeholder="speaker" size="sm" />
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="col-span-2 panel p-4">
+              <div className="font-semibold mb-3">Caption style</div>
+              <div className="grid gap-2 grid-cols-3">
+                {STYLES.map((s) => (
+                  <Button key={s} size="sm" variant={settings.caption_style === s ? "default" : "outline"} onClick={() => setSettings({ ...settings, caption_style: s })}>
+                    {s}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
+            <div className="col-span-2 panel p-4">
+              <div className="font-semibold mb-3">Reframing</div>
+              <div className="space-y-2">
+                {MODES.map((m) => (
+                  <Button key={m} size="sm" variant={settings.reframe_mode === m ? "default" : "outline"} onClick={() => setSettings({ ...settings, reframe_mode: m })}>
+                    {m}
+                  </Button>
+                ))}
+                {settings.reframe_mode === "custom" && (
+                  <div className="flex gap-2 mt-2">
+                    <Input type="number" value={settings.crop_x ?? ""} onChange={(e) => setSettings({ ...settings, crop_x: e.target.value ? Number(e.target.value) : null })} placeholder="x 0-1" />
+                    <Input type="number" value={settings.crop_y ?? ""} onChange={(e) => setSettings({ ...settings, crop_y: e.target.value ? Number(e.target.value) : null })} placeholder="y 0-1" />
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="col-span-2 panel p-4">
+              <div className="font-semibold mb-3">Output</div>
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <label className="text-sm cursor-pointer">1080p × 1920</label>
+                  <input type="radio" checked={settings.width === 1080} onChange={() => setSettings({ ...settings, width: 1080, height: 1920 })} />
+                </div>
+                <div className="flex items-center gap-2">
+                  <label className="text-sm cursor-pointer">720p × 1280</label>
+                  <input type="radio" checked={settings.width === 720} onChange={() => setSettings({ ...settings, width: 720, height: 1280 })} />
+                </div>
+                <div className="flex items-center gap-2">
+                  <label className="text-sm cursor-pointer">30 fps</label>
+                  <input type="radio" checked={settings.fps === 30} onChange={() => setSettings({ ...settings, fps: 30 })} />
+                </div>
+              </div>
+            </div>
+
+            <div className="col-span-2 panel p-4">
+              <div className="font-semibold mb-3">Render</div>
+              <div className="space-y-2">
+                <label className="flex items-center gap-2 text-sm cursor-pointer">
+                  <input type="checkbox" checked={settings.burn_captions ?? true} onChange={(e) => setSettings({ ...settings, burn_captions: e.target.checked })} />
+                  Burn captions into video
+                </label>
+                <Button className="w-full" onClick={saveAndRender}>
+                  {status || "Render updated clip"}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+  }

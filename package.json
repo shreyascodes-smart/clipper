@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "hyperframes": "^0.9.102",
+    "rea-agents": "^6.10.1"
+  }
+}

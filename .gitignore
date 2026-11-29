@@ -1,0 +1,97 @@
+# ============================================
+# Clippers Tool — GitIgnore
+# ============================================
+
+# OS
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp
+
+# Environment / Secrets (NEVER commit these)
+.env
+.env.local
+.env.production
+*.pem
+*.key
+*.cert
+secrets.json
+config.secret.yaml
+
+# Dependencies
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json
+.pnpm-store/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+.venv/
+pip-log.txt
+pip-delete-this-directory.txt
+.tox/
+.coverage
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# IDE / Editor
+.idea/
+.vscode/
+*.sublime-project
+*.sublime-workspace
+*.code-workspace
+
+# Data / Runtime (user project files, renders, transcripts, DB)
+data/
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+
+# Test artifacts (temporary scripts created during development)
+test_*.py
+e2e_*.py
+fix_*.py
+check_*.py
+clear_*.py
+find_*.py
+
+# Test data and outputs
+test-data/
+test_data/
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.part
+
+# Temporary scripts
+install-deps.log
+install-deps.bat
+install-deps.err
+frontend-install.log
+frontend-install.err
+backend.log
+backend.err
+e2e_output.log
+
+# OS generated
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes

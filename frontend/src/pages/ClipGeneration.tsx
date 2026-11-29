@@ -1,0 +1,114 @@
+import { useEffect, useState } from "react";
+import { useParams, useSearchParams } from "react-router-dom";
+import { api, Candidate, Clip } from "../lib/api";
+import { Button } from "../components/ui/button";
+import { Play, RefreshCw, Film, CheckCircle2, AlertCircle } from "lucide-react";
+import { cn } from "../components/ui/button";
+
+export default function ClipGenerationPage() {
+  const { id } = useParams();
+  const [searchParams] = useSearchParams();
+  const candsParam = searchParams.get("cands") || "";
+  const candidateIds = candsParam.split(",").filter(Boolean);
+  const [jobs, setJobs] = useState<{ clip_id: string; job_id: string; status: string; progress: number }[]>([]);
+  const [created, setCreated] = useState(false);
+  const [clips, setClips] = useState<Clip[]>([]);
+
+  useEffect(() => {
+    if (!created && candidateIds.length) {
+      createClips();
+    }
+  }, [created, candidateIds, id]);
+
+  useEffect(() => {
+    let t: any;
+    const load = async () => {
+      const rows = await api.listClips(id);
+      setClips(rows);
+      const jb = await api.listJobs(id);
+      setJobs(jb.filter((j) => j.type === "RENDER_CLIP").map((j) => ({ clip_id: j.project_id && "", job_id: j.id, status: j.status, progress: j.progress })));
+      t = setTimeout(load, 2000);
+    };
+    load();
+    return () => clearTimeout(t);
+  }, [id]);
+
+  async function createClips() {
+    for (const cid of candidateIds) {
+      const cands = await api.listCandidates(id);
+      const c = cands.find((x) => x.id === cid);
+      if (!c) continue;
+      await api.createClip({
+        project_id: id,
+        candidate_id: c.id,
+        start_time: c.start_time,
+        end_time: c.end_time,
+        width: 1080,
+        height: 1920,
+        fps: 30,
+      });
+    }
+    setCreated(true);
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-xl font-semibold">Generate Clips</h2>
+          <p className="text-muted-foreground">Rendering {candidateIds.length} selected clip(s) simultaneously.</p>
+        </div>
+      </div>
+
+      {!created && candidateIds.length > 0 && (
+        <div className="rounded bg-blue-900/20 border border-blue-500/30 p-4 text-blue-400">
+          Queuing renders for {candidateIds.length} clips…
+        </div>
+      )}
+
+      <div className="grid gap-3">
+        {jobs.map((j) => (
+          <div key={j.job_id} className="panel p-4 border border-border flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <Film className="w-5 h-5 text-muted-foreground" />
+              <div>
+                <div className="text-sm font-mono">{j.job_id.slice(0, 8)}</div>
+                <div className="text-xs text-muted-foreground">Clip render</div>
+              </div>
+            </div>
+            <div className="flex-1 max-w-xs mx-4">
+              <div className="flex justify-between text-xs text-muted-foreground mb-1">
+                <span>{j.status}</span>
+                <span>{j.progress}%</span>
+              </div>
+              <div className="w-full bg-secondary rounded-full h-2">
+                <div className="bg-primary h-2 rounded-full" style={{ width: `${j.progress}%` }} />
+              </div>
+            </div>
+            <div className="text-right">
+              {j.status === "COMPLETED" && (
+                <Button size="sm" variant="outline">Open editor</Button>
+              )}
+              {j.status === "FAILED" && (
+                <Button size="sm" variant="destructive">Retry</Button>
+              )}
+            </div>
+          </div>
+        ))}
+        {jobs.length === 0 && created && <div className="text-muted-foreground">No render jobs yet.</div>}
+      </div>
+
+      <div className="panel p-4">
+        <div className="text-xs font-semibold text-muted-foreground uppercase mb-3">Finished clips</div>
+        <div className="grid gap-2">
+          {clips.filter((c) => c.status === "rendered").map((c) => (
+            <div key={c.id} className="flex items-center justify-between p-2 bg-secondary/30 rounded">
+              <div className="text-sm font-mono">{c.output_path?.split(/[/\\]/).pop()}</div>
+              <div className="text-xs text-muted-foreground">{c.width}×{c.height} @ {c.fps}fps • {c.duration.toFixed(1)}s</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
