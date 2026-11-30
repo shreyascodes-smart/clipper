@@ -78,9 +78,24 @@ class Transcriber:
             raise TranscriptionError("faster-whisper is not installed")
         if self._model is not None and self._model_name == model_name:
             return
-        logger.info("whisper.load", extra={"model": model_name, "device": device})
-        self._model = WhisperModel(model_name, device=device, compute_type=compute_type)
-        self._model_name = model_name
+        logger.info("whisper.load", extra={"model": model_name, "device": device, "compute_type": compute_type})
+        
+        # Optimize for RTX 4050: num_workers for parallel processing
+        num_workers = 2 if device == "cuda" else 1
+        try:
+            self._model = WhisperModel(
+                model_name, 
+                device=device, 
+                compute_type=compute_type,
+                num_workers=num_workers,
+                download_root=None,
+                local_files_only=False
+            )
+            self._model_name = model_name
+            logger.info("whisper.loaded", extra={"model": model_name, "num_workers": num_workers})
+        except Exception as exc:
+            logger.error("whisper.load_failed", extra={"error": str(exc)})
+            raise TranscriptionError(f"Failed to load Whisper model: {exc}")
 
     def transcribe(
         self,
@@ -104,12 +119,17 @@ class Transcriber:
         audio = read_wav_as_array(wav_path)
 
         logger.info("whisper.transcribe", extra={"file": str(wav_path), "model": model_name})
+        start_time = datetime.utcnow()
         segments, info = self._model.transcribe(
             audio,
             word_timestamps=True,
             vad_filter=True,
             vad_parameters=dict(min_silence_duration_ms=500),
+            beam_size=5,  # Balance between speed and accuracy
+            best_of=5,
+            temperature=0.0,  # Deterministic output
         )
+        transcribe_duration = (datetime.utcnow() - start_time).total_seconds()
 
         words: List[Dict[str, Any]] = []
         segments_out: List[Dict[str, Any]] = []
@@ -161,7 +181,14 @@ class Transcriber:
 
         logger.info(
             "whisper.done",
-            extra={"words": len(words), "segments": len(segments_out), "language": info.language},
+            extra={
+                "words": len(words), 
+                "segments": len(segments_out), 
+                "language": info.language,
+                "transcribe_time": transcribe_duration,
+                "audio_duration": info.duration,
+                "speedup": round(info.duration / transcribe_duration, 2) if transcribe_duration > 0 else 0
+            },
         )
         return result
 

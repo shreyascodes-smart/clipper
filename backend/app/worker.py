@@ -19,6 +19,7 @@ logger = logging.getLogger("clippers.worker")
 
 settings = get_settings()
 _render_semaphore = asyncio.Semaphore(settings.MAX_CONCURRENT_RENDERS)
+_transcription_semaphore = asyncio.Semaphore(1)  # Only 1 transcription at a time to avoid VRAM contention
 _worker_task: asyncio.Task | None = None
 _stop = asyncio.Event()
 
@@ -64,8 +65,10 @@ async def _dispatch(job) -> None:
         if job.type == "INGEST":
             await _handle_ingest(job, job_id)
         elif job.type == "ANALYZE":
-            from app.api.analysis import run_analysis_pipeline
-            await run_analysis_pipeline(job_id, job.project_id)
+            # Use transcription semaphore for ANALYZE jobs (they include Whisper transcription)
+            async with _transcription_semaphore:
+                from app.api.analysis import run_analysis_pipeline
+                await run_analysis_pipeline(job_id, job.project_id)
         elif job.type == "RENDER_CLIP":
             async with _render_semaphore:
                 await _handle_render_clip(job, job_id)

@@ -16,15 +16,15 @@ class Settings(BaseSettings):
     FFPROBE_BIN: str = "ffprobe"
 
     # --- Concurrency / resources (optimized for RTX 4050 6GB VRAM) ---
-    MAX_CONCURRENT_RENDERS: int = 2  # Can handle 2 clips with NVENC (HW encoder)
+    MAX_CONCURRENT_RENDERS: int = 2  # 2 concurrent NVENC renders for RTX 4050
     MAX_ANALYSIS_JOBS: int = 1  # Keep 1 to avoid VRAM contention with Whisper
     RAM_SAFETY_PERCENT: int = 80
     GPU_VRAM_SAFETY_PERCENT: int = 85
 
     # --- ASR (GPU accelerated) ---
-    WHISPER_MODEL: str = "base"  # base is fast, small is faster but less accurate
+    WHISPER_MODEL: str = "base"  # base model for RTX 4050 (faster, good accuracy)
     WHISPER_DEVICE: str = "cuda"   # GPU acceleration (5-10x faster than CPU)
-    WHISPER_COMPUTE_TYPE: str = "float16"  # float16 for GPU, int8 for CPU
+    WHISPER_COMPUTE_TYPE: str = "float16"  # float16 for GPU speed optimization
 
     # --- Output presets (optimized for speed + quality) ---
     OUTPUT_WIDTH_1080P: int = 1080

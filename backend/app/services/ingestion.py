@@ -120,6 +120,8 @@ def download_youtube(url: str, dest_dir: Path) -> Dict[str, Any]:
 
     dest_dir.mkdir(parents=True, exist_ok=True)
     out_tmpl = str(dest_dir / "%(id)s.%(ext)s")
+    
+    # Optimized for speed: concurrent fragments, prefer 720p for faster downloads
     cmd = [
         "python", "-m", "yt_dlp",
         "--no-playlist",
@@ -129,22 +131,40 @@ def download_youtube(url: str, dest_dir: Path) -> Dict[str, Any]:
         "--concurrent-fragments", "4",  # Download 4 fragments at once
         "--buffer-size", "16K",  # Larger buffer
         "--no-check-certificates",  # Skip cert check for speed (use with caution)
+        # Throttle settings for reliability
+        "--throttled-rate", "100K",  # Minimum rate before considering throttled
         # Progress and error handling
         "--no-warnings",
         "--progress",
+        "--newline",  # Progress on new lines for better parsing
         "-o", out_tmpl,
         url,
     ]
 
     last_error = ""
+    download_start = time.time()
+    
     for attempt in range(1, settings.YTDLP_MAX_RETRIES + 1):
+        logger.info("ytdlp.attempt", extra={"attempt": attempt, "url": url[:60]})
         res = subprocess.run(cmd, capture_output=True, text=True)
+        
         if res.returncode == 0:
+            download_duration = time.time() - download_start
+            logger.info("ytdlp.success", extra={
+                "attempt": attempt,
+                "duration": round(download_duration, 2),
+                "url": url[:60]
+            })
             break
+        
         last_error = res.stderr.strip()[-2000:]
         if attempt < settings.YTDLP_MAX_RETRIES:
             delay = settings.YTDLP_RETRY_BASE_DELAY * (2 ** (attempt - 1))
-            logger.warning("yt-dlp.retry", extra={"attempt": attempt, "delay": delay, "error": last_error[:200]})
+            logger.warning("yt-dlp.retry", extra={
+                "attempt": attempt, 
+                "delay": delay, 
+                "error": last_error[:200]
+            })
             time.sleep(delay)
     else:
         raise IngestionError(f"yt-dlp failed after {settings.YTDLP_MAX_RETRIES} attempts: {last_error}")
@@ -160,6 +180,7 @@ def download_youtube(url: str, dest_dir: Path) -> Dict[str, Any]:
     video_file = max(video_files, key=lambda p: p.stat().st_mtime)
     
     # Get metadata from ffprobe
+    logger.info("ytdlp.probing", extra={"file": video_file.name})
     info = probe(video_file)
     
     return {

@@ -40,21 +40,40 @@ def probe(path: Path) -> Dict[str, Any]:
     return json.loads(res.stdout)
 
 
-def choose_encoder() -> Tuple[str, List[str]]:
-    """Prefer NVENC (NVIDIA), then AMF (AMD), then software libx264."""
+def choose_encoder() -> Tuple[str, List[str], bool]:
+    """Prefer NVENC (NVIDIA), then AMF (AMD), then software libx264.
+    
+    Returns: (encoder_name, encoder_options, use_gpu_filters)
+    """
     try:
         res = subprocess.run(
             [settings.FFMPEG_BIN, "-hide_banner", "-encoders"],
-            capture_output=True, text=True,
+            capture_output=True, text=True, timeout=5
         )
         encoders = res.stdout
-    except Exception:
+    except Exception as exc:
+        logger.warning("encoder_detection_failed", extra={"error": str(exc)})
         encoders = ""
+    
+    # Check for GPU filters support
+    use_gpu_filters = False
+    try:
+        res_filters = subprocess.run(
+            [settings.FFMPEG_BIN, "-hide_banner", "-filters"],
+            capture_output=True, text=True, timeout=5
+        )
+        use_gpu_filters = "scale_cuda" in res_filters.stdout
+    except Exception:
+        pass
+    
     if "h264_nvenc" in encoders:
-        return "h264_nvenc", ["-preset", "p4", "-tune", "hq", "-rc", "vbr", "-cq", "23"]
+        logger.info("encoder.selected", extra={"encoder": "h264_nvenc", "gpu_filters": use_gpu_filters})
+        return "h264_nvenc", ["-preset", "p4", "-tune", "hq", "-rc", "vbr", "-cq", "23"], use_gpu_filters
     if "h264_amf" in encoders:
-        return "h264_amf", ["-preset", "balanced", "-qp", "23"]
-    return "libx264", ["-preset", settings.DEFAULT_PRESET, "-crf", str(settings.DEFAULT_CRF)]
+        logger.info("encoder.selected", extra={"encoder": "h264_amf"})
+        return "h264_amf", ["-preset", "balanced", "-qp", "23"], False
+    logger.info("encoder.selected", extra={"encoder": "libx264 (software)"})
+    return "libx264", ["-preset", settings.DEFAULT_PRESET, "-crf", str(settings.DEFAULT_CRF)], False
 
 
 # ---------------------------------------------------------------------------
@@ -115,8 +134,13 @@ def crop_filter_for_reframing(
     positions: Optional[List[Tuple[float, float, float]]] = None,
     crop_x: Optional[float] = None,
     crop_y: Optional[float] = None,
+    use_gpu: bool = False,
 ) -> str:
-    """Static crop+scale filter string for vertical 9:16 output."""
+    """Static crop+scale filter string for vertical 9:16 output.
+    
+    Args:
+        use_gpu: If True, use scale_cuda instead of scale (requires NVENC)
+    """
     target_ratio = target_w / target_h
     source_ratio = source_w / source_h
 
@@ -146,7 +170,11 @@ def crop_filter_for_reframing(
     x = int(round(max(0.0, min(1.0, cx)) * (source_w - crop_w)))
     y = int(round(max(0.0, min(1.0, cy)) * (source_h - crop_h)))
 
-    return f"crop={crop_w}:{crop_h}:{x}:{y},scale={target_w}:{target_h}:flags=lanczos"
+    # Use GPU-accelerated scaling if available
+    if use_gpu:
+        return f"crop={crop_w}:{crop_h}:{x}:{y},scale_cuda={target_w}:{target_h}"
+    else:
+        return f"crop={crop_w}:{crop_h}:{x}:{y},scale={target_w}:{target_h}:flags=lanczos"
 
 
 def _ffmpeg_expr(t: float) -> float:
@@ -305,6 +333,9 @@ def render_clip(
     progress_cb: Optional[Any] = None,
 ) -> RenderResult:
     """Render one vertical clip: dynamic reframe + optional caption burn-in + QC."""
+    import time
+    render_start = time.time()
+    
     dirs = ensure_project_dirs(project_id)
     out_path = dirs["clips"] / f"{clip_id}.mp4"
     tmp_path = dirs["tmp"] / f"{clip_id}.mp4.tmp"
@@ -329,16 +360,20 @@ def render_clip(
 
         _cb(15, "Analyzing framing")
         mode = "face" if reframe_mode in ("auto", "face", "dynamic") else reframe_mode
+        
+        # Detect encoder and GPU capabilities
+        encoder, enc_opts, use_gpu_filters = choose_encoder()
+        
         vf = ""
         if mode in ("face", "dynamic"):
             positions = smooth_crop_path(face_positions(source_path, start, end))
             if reframe_mode == "dynamic" and len(positions) >= 2:
                 dyn = dynamic_crop_filter(src_w, src_h, width, height, positions)
-                vf = dyn or crop_filter_for_reframing(src_w, src_h, width, height, mode, positions, crop_x, crop_y)
+                vf = dyn or crop_filter_for_reframing(src_w, src_h, width, height, mode, positions, crop_x, crop_y, use_gpu_filters)
             else:
-                vf = crop_filter_for_reframing(src_w, src_h, width, height, mode, positions, crop_x, crop_y)
+                vf = crop_filter_for_reframing(src_w, src_h, width, height, mode, positions, crop_x, crop_y, use_gpu_filters)
         else:
-            vf = crop_filter_for_reframing(src_w, src_h, width, height, mode, None, crop_x, crop_y)
+            vf = crop_filter_for_reframing(src_w, src_h, width, height, mode, None, crop_x, crop_y, use_gpu_filters)
 
         if burn_captions and caption_segments:
             _cb(35, "Building captions")
@@ -347,42 +382,98 @@ def render_clip(
             vf = vf + f",subtitles={_esc_subtitles_path(ass_path)}"
 
         _cb(45, "Encoding")
-        encoder, enc_opts = choose_encoder()
         cmd = [
             settings.FFMPEG_BIN, "-y", "-v", "error", "-stats",
             "-ss", str(start),  # Fast seek (before input)
+        ]
+        
+        # Add hardware decode if using NVENC for end-to-end GPU pipeline
+        if encoder == "h264_nvenc":
+            cmd.extend(["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"])
+        
+        cmd.extend([
             "-i", str(source_path),
             "-t", str(dur),
             "-vf", vf,
             "-c:v", encoder,
-        ] + enc_opts + [
+        ])
+        cmd.extend(enc_opts)
+        cmd.extend([
             "-c:a", "aac", "-b:a", settings.DEFAULT_AUDIO_BITRATE,
             "-r", str(fps),
             "-pix_fmt", "yuv420p",
             "-movflags", "+faststart",
             "-af", f"afade=t=in:st=0:d=0.3,afade=t=out:st={max(0.1, dur - 0.3)}:d=0.3",
-        ]
-        
-        # Add hardware decode if using NVENC
-        if encoder == "h264_nvenc":
-            # Insert hardware decoder before input for even faster processing
-            cmd.insert(1, "-hwaccel")
-            cmd.insert(2, "cuda")
-            cmd.insert(3, "-hwaccel_output_format")
-            cmd.insert(4, "cuda")
-        
-        cmd.append(str(tmp_path))
+            str(tmp_path)
+        ])
 
-        logger.info("render.start", extra={"clip_id": clip_id, "encoder": encoder, "duration": dur})
+        logger.info("render.start", extra={
+            "clip_id": clip_id, 
+            "encoder": encoder, 
+            "duration": dur,
+            "gpu_filters": use_gpu_filters,
+            "resolution": f"{width}x{height}"
+        })
+        
+        encode_start = time.time()
         res = subprocess.run(cmd, capture_output=True, text=True)
+        encode_duration = time.time() - encode_start
+        
         if res.returncode != 0:
-            return RenderResult(ok=False, error=res.stderr.strip()[-1500:])
+            error_msg = res.stderr.strip()[-1500:]
+            # Try software fallback if GPU encoding failed
+            if encoder == "h264_nvenc" and ("cuda" in error_msg.lower() or "nvenc" in error_msg.lower()):
+                logger.warning("render.gpu_fallback", extra={"clip_id": clip_id, "error": error_msg[:200]})
+                _cb(50, "GPU failed, retrying with software encoder")
+                
+                # Rebuild command with software encoder
+                encoder_fallback, enc_opts_fallback, _ = "libx264", ["-preset", "fast", "-crf", "23"], False
+                vf_fallback = crop_filter_for_reframing(src_w, src_h, width, height, mode, positions if mode in ("face", "dynamic") else None, crop_x, crop_y, False)
+                if burn_captions and caption_segments:
+                    vf_fallback = vf_fallback + f",subtitles={_esc_subtitles_path(ass_path)}"
+                
+                cmd_fallback = [
+                    settings.FFMPEG_BIN, "-y", "-v", "error", "-stats",
+                    "-ss", str(start),
+                    "-i", str(source_path),
+                    "-t", str(dur),
+                    "-vf", vf_fallback,
+                    "-c:v", encoder_fallback,
+                ] + enc_opts_fallback + [
+                    "-c:a", "aac", "-b:a", settings.DEFAULT_AUDIO_BITRATE,
+                    "-r", str(fps),
+                    "-pix_fmt", "yuv420p",
+                    "-movflags", "+faststart",
+                    "-af", f"afade=t=in:st=0:d=0.3,afade=t=out:st={max(0.1, dur - 0.3)}:d=0.3",
+                    str(tmp_path)
+                ]
+                
+                res = subprocess.run(cmd_fallback, capture_output=True, text=True)
+                encode_duration = time.time() - encode_start
+                encoder = encoder_fallback  # Update for logging
+                
+            if res.returncode != 0:
+                return RenderResult(ok=False, error=res.stderr.strip()[-1500:])
 
         _cb(90, "Verifying")
         os.replace(tmp_path, out_path)
         probe_info = probe(out_path)
         if not _verify(probe_info, width, height, dur):
             return RenderResult(ok=False, output_path=str(out_path), probe=probe_info, error="quality check failed")
+        
+        total_duration = time.time() - render_start
+        speedup = dur / encode_duration if encode_duration > 0 else 0
+        
+        logger.info("render.complete", extra={
+            "clip_id": clip_id,
+            "encoder": encoder,
+            "encode_time": round(encode_duration, 2),
+            "total_time": round(total_duration, 2),
+            "clip_duration": dur,
+            "speedup": round(speedup, 2),
+            "output_size_mb": round(Path(out_path).stat().st_size / (1024 * 1024), 2)
+        })
+        
         _cb(100, "Completed")
         return RenderResult(ok=True, output_path=str(out_path), probe=probe_info)
     except Exception as exc:  # noqa
