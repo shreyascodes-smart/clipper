@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     YTDLP_MAX_RETRIES: int = 3
     YTDLP_RETRY_BASE_DELAY: float = 2.0
 
+    # --- API authentication & rate limiting ---
+    API_KEY: str = ""                     # when set, X-API-Key required on all API routes
+    REQUESTS_PER_MINUTE: int = 0          # 0 = disabled
+
     # --- Cloud AI providers (opt-in, ₹0 default) ---
     CLOUD_AI_ENABLED: bool = False               # global kill switch
     DAILY_BUDGET_INR: float = 0.0

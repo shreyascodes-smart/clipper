@@ -1,6 +1,11 @@
 /// <reference types="vite/client" />
 
 const BASE = (import.meta.env?.VITE_API_BASE as string | undefined) || "/api";
+let apiKey: string | null = null;
+
+export function setApiKey(key: string | null) {
+  apiKey = key;
+}
 
 export type JobStatus =
   | "QUEUED" | "DOWNLOADING" | "PREPROCESSING" | "TRANSCRIBING" | "ANALYZING"
@@ -70,8 +75,13 @@ export interface Job {
 }
 
 async function request<T = any>(path: string, opts: RequestInit = {}): Promise<T> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(opts.headers as Record<string, string>),
+  };
+  if (apiKey) headers["x-api-key"] = apiKey;
   const res = await fetch(`${BASE}${path}`, {
-    headers: { "Content-Type": "application/json", ...opts.headers },
+    headers,
     ...opts,
   });
   if (!res.ok) {

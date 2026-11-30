@@ -19,6 +19,8 @@ from fastapi.staticfiles import StaticFiles
 from app.api import projects, analysis, clips, jobs, settings as settings_router, system
 from app.core.config import get_settings
 from app.core.logging import setup_logging
+from app.core.auth import APIKeyAuthMiddleware
+from app.core.rate_limit import RateLimitMiddleware
 from app.db.session import init_db
 from app.worker import start_worker, stop_worker
 
@@ -43,6 +45,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(RateLimitMiddleware)
+app.add_middleware(APIKeyAuthMiddleware)
 
 app.include_router(projects.router, prefix="/api")
 app.include_router(analysis.router, prefix="/api")
