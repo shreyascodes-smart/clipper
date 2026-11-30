@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     # --- YouTube ingestion (yt-dlp) ---
     YTDLP_ENABLED: bool = True
     YTDLP_FORMAT: str = "bestvideo+bestaudio/best"
+    YTDLP_MAX_RETRIES: int = 3
+    YTDLP_RETRY_BASE_DELAY: float = 2.0
 
     # --- Cloud AI providers (opt-in, ₹0 default) ---
     CLOUD_AI_ENABLED: bool = False               # global kill switch

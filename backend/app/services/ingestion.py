@@ -114,8 +114,9 @@ def _eval_fps(rate: str) -> float:
 
 
 def download_youtube(url: str, dest_dir: Path) -> Dict[str, Any]:
-    """Download via yt-dlp. Only public, lawful videos; user is responsible for rights."""
+    """Download via yt-dlp with exponential-backoff retries. Only public, lawful videos; user is responsible for rights."""
     import json
+    import time
 
     dest_dir.mkdir(parents=True, exist_ok=True)
     out_tmpl = str(dest_dir / "%(id)s.%(ext)s")
@@ -129,9 +130,19 @@ def download_youtube(url: str, dest_dir: Path) -> Dict[str, Any]:
         out_tmpl,
         url,
     ]
-    res = subprocess.run(cmd, capture_output=True, text=True)
-    if res.returncode != 0:
-        raise IngestionError(f"yt-dlp failed: {res.stderr.strip()[-2000:]}")
+
+    last_error = ""
+    for attempt in range(1, settings.YTDLP_MAX_RETRIES + 1):
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode == 0:
+            break
+        last_error = res.stderr.strip()[-2000:]
+        if attempt < settings.YTDLP_MAX_RETRIES:
+            delay = settings.YTDLP_RETRY_BASE_DELAY * (2 ** (attempt - 1))
+            logger.warning("yt-dlp.retry", extra={"attempt": attempt, "delay": delay, "error": last_error[:200]})
+            time.sleep(delay)
+    else:
+        raise IngestionError(f"yt-dlp failed after {settings.YTDLP_MAX_RETRIES} attempts: {last_error}")
 
     files = list(dest_dir.glob("*"))
     video_files = [f for f in files if f.is_file() and not f.name.endswith((".tmp", ".part"))]

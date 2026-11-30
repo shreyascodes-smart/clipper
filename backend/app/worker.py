@@ -2,6 +2,7 @@
 import asyncio
 import json
 import logging
+import time
 from pathlib import Path
 
 from app.core.config import get_settings
@@ -20,6 +21,9 @@ settings = get_settings()
 _render_semaphore = asyncio.Semaphore(settings.MAX_CONCURRENT_RENDERS)
 _worker_task: asyncio.Task | None = None
 _stop = asyncio.Event()
+
+# Jobs that failed with a transient error can be retried up to this many times.
+MAX_JOB_RETRIES = 3
 
 
 async def start_worker() -> None:
@@ -69,7 +73,22 @@ async def _dispatch(job) -> None:
             await job_manager.update_progress(job_id, status=JobStatus.FAILED, error=f"Unknown job type {job.type}")
     except Exception as exc:  # noqa
         logger.exception("job.failed", extra={"job_id": job_id})
-        await job_manager.update_progress(job_id, status=JobStatus.FAILED, error=str(exc))
+        # Retry transient failures up to MAX_JOB_RETRIES; re-queue as QUEUED.
+        retries = int((job.result or {}).get("_retries", 0)) if job.result else 0
+        if retries < MAX_JOB_RETRIES and job.status not in (JobStatus.COMPLETED, JobStatus.CANCELLED):
+            new_result = dict(job.result or {})
+            new_result["_retries"] = retries + 1
+            new_result["_last_error"] = str(exc)[:500]
+            await job_manager.update_progress(
+                job_id,
+                status=JobStatus.QUEUED,
+                progress=0,
+                message=f"Retrying ({retries + 1}/{MAX_JOB_RETRIES}) after error: {str(exc)[:120]}",
+                result=new_result,
+            )
+            logger.info("job.retry", extra={"job_id": job_id, "retry": retries + 1})
+        else:
+            await job_manager.update_progress(job_id, status=JobStatus.FAILED, error=str(exc))
 
 
 async def _handle_ingest(job, job_id: str) -> None:
