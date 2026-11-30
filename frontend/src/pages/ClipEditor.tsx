@@ -27,6 +27,9 @@ export default function ClipEditorPage() {
   const [currentTime, setCurrentTime] = useState(0);
   const [volume] = useState(1);
   const [muted, setMuted] = useState(false);
+  const [trimStart, setTrimStart] = useState<number>(0);
+  const [trimEnd, setTrimEnd] = useState<number>(0);
+  const [draggingTrim, setDraggingTrim] = useState<"start" | "end" | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const rafRef = useRef<number | null>(null);
   const highlightIdx = useRef<number>(-1);
@@ -39,6 +42,8 @@ export default function ClipEditorPage() {
     const c = await api.getClip(id!);
     setClip(c);
     setSettings(c.settings || { width: 1080, height: 1920, fps: 30, reframe_mode: "auto", caption_style: "clean-minimal", burn_captions: true });
+    setTrimStart(c.start_time || 0);
+    setTrimEnd(c.end_time || 0);
     try {
       const tr = await fetch(`/api/data/projects/${c.project_id}/transcripts/words.json`);
       if (tr.ok) {
@@ -126,6 +131,43 @@ export default function ClipEditorPage() {
     if (v) v.currentTime = t;
   }, []);
 
+  /* ---------- drag-to-trim ---------- */
+
+  const handleTrimStart = useCallback((e: React.MouseEvent, side: "start" | "end") => {
+    e.preventDefault();
+    setDraggingTrim(side);
+  }, []);
+
+  const handleTrimMove = useCallback((e: MouseEvent) => {
+    if (!draggingTrim || !clip) return;
+    const target = e.currentTarget as HTMLElement;
+    const rect = target.getBoundingClientRect();
+    const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const span = clip.end_time - clip.start_time;
+    const value = clip.start_time + x * span;
+    if (draggingTrim === "start") {
+      setTrimStart(Math.min(value, trimEnd - 0.5));
+    } else {
+      setTrimEnd(Math.max(value, trimStart + 0.5));
+    }
+  }, [draggingTrim, clip, trimStart, trimEnd]);
+
+  const handleTrimEnd = useCallback(async () => {
+    if (!draggingTrim || !clip) return;
+    setDraggingTrim(null);
+    // persist the new trim to the API
+    await api.updateClip(clip.id, {
+      start_time: trimStart,
+      end_time: trimEnd,
+      width: settings.width,
+      height: settings.height,
+      fps: settings.fps,
+      settings: { ...settings },
+    });
+    // also sync clip state so the UI reflects it
+    setClip((c: any) => ({ ...c, start_time: trimStart, end_time: trimEnd }));
+  }, [draggingTrim, clip, trimStart, trimEnd, settings]);
+
   /* keyboard shortcuts: space play/pause, left/right skip, j/l skip, mute m */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -141,6 +183,20 @@ export default function ClipEditorPage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [togglePlay, skip, seek]);
+
+  /* global drag for trim handles (works when cursor leaves the handle) */
+  useEffect(() => {
+    const onMove = (e: MouseEvent) => handleTrimMove(e);
+    const onUp = () => { if (draggingTrim) handleTrimEnd(); };
+    if (draggingTrim) {
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    }
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+  }, [draggingTrim, handleTrimMove, handleTrimEnd]);
 
   async function saveTranscript() {
     if (!clip) return;
@@ -198,8 +254,9 @@ export default function ClipEditorPage() {
                 src={`/api/data/projects/${clip.project_id}/clips/${clip.id}.mp4`}
                 controls
               />
-              {/* timeline scrubber overlay */}
-              <div className="absolute bottom-0 left-0 right-0 h-2 bg-black/60">
+              {/* timeline scrubber + drag-to-trim handles */}
+              <div className="absolute bottom-0 left-0 right-0 h-4 bg-black/60 flex items-center">
+                {/* seek scrubber (full range) */}
                 <input
                   type="range"
                   min="0"
@@ -207,7 +264,29 @@ export default function ClipEditorPage() {
                   step="0.1"
                   value={currentTime}
                   onChange={(e) => seek(Number(e.target.value))}
-                  className="w-full h-1.5 accent-primary cursor-pointer -mt-0.5"
+                  className="flex-1 h-1 accent-primary cursor-pointer -mt-1"
+                />
+                {/* trim start handle */}
+                <div
+                  className="w-2 h-6 bg-primary rounded border border-white shadow cursor-col-resize"
+                  style={{
+                    left: `max(0, min(100, ((trimStart || 0) / (clip ? (clip.end_time || clip.duration || 60) : 60))) * 100%)`,
+                  }}
+                  onMouseDown={(e) => handleTrimStart(e, "start")}
+                  onMouseMove={(e) => handleTrimMove(e as unknown as MouseEvent)}
+                  onMouseUp={handleTrimEnd}
+                  onMouseLeave={handleTrimEnd}
+                />
+                {/* trim end handle */}
+                <div
+                  className="w-2 h-6 bg-primary rounded border border-white shadow cursor-col-resize"
+                  style={{
+                    left: `max(0, min(100, ((trimEnd || 0) / (clip ? (clip.end_time || clip.duration || 60) : 60))) * 100%)`,
+                  }}
+                  onMouseDown={(e) => handleTrimStart(e, "end")}
+                  onMouseMove={(e) => handleTrimMove(e as unknown as MouseEvent)}
+                  onMouseUp={handleTrimEnd}
+                  onMouseLeave={handleTrimEnd}
                 />
               </div>
               <div className="absolute inset-0 flex items-center justify-center gap-2 pointer-events-none">
@@ -220,7 +299,8 @@ export default function ClipEditorPage() {
             </div>
             <div className="mt-2 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-xs font-mono">
-                <span>{timeStr(currentTime)}</span> / <span className="text-muted-foreground">{timeStr(clip.end_time || 0)}</span>
+                <span>{timeStr(trimStart)}</span> / <span className="text-muted-foreground">{timeStr(trimEnd)}</span>
+                <span className="ml-2 text-[10px] text-muted-foreground">{((trimEnd || 0) - (trimStart || 0)).toFixed(1)}s</span>
               </div>
               <div className="flex items-center gap-2">
                 <Button size="sm" variant="outline" onClick={() => skip(-5)}>
