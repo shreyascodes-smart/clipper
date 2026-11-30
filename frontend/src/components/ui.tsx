@@ -66,3 +66,18 @@ export function Meter({ label, value, sub }: { label: string; value: string; sub
     </div>
   );
 }
+
+export function Button({ variant = "primary", size = "md", className, children, ...p }: {
+  variant?: "primary" | "outline" | "ghost" | "danger"; size?: "sm" | "md"; className?: string; children: React.ReactNode;
+} & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  const cls = variant === "primary" ? "btn-primary" : variant === "outline" ? "btn-outline" : variant === "danger" ? "btn-danger" : "btn-ghost";
+  return <button className={cn(cls, size === "sm" ? "h-8 px-2.5 text-[12px]" : "", className)} {...p}>{children}</button>;
+}
+
+export function Input({ className, ...p }: React.InputHTMLAttributes<HTMLInputElement>) {
+  return <input className={cn("input", className)} {...p} />;
+}
+
+export function Label({ className, children, ...p }: { className?: string; children: React.ReactNode } & React.LabelHTMLAttributes<HTMLLabelElement>) {
+  return <label className={cn("text-[13px] font-medium", className)} {...p}>{children}</label>;
+}
