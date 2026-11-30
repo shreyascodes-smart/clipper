@@ -1,20 +1,27 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useParams } from "react-router-dom";
-import { api, Candidate } from "../lib/api";
+import { api, Candidate, Project } from "../lib/api";
 import { Button } from "../components/ui/button";
-import { ThumbsDown, Clock, Play, RefreshCw } from "lucide-react";
+import { ThumbsDown, Clock, Play, Pause, X, Volume2, VolumeX, SkipBack, SkipForward } from "lucide-react";
 
 export default function RankedMomentsPage() {
   const { id } = useParams();
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [project, setProject] = useState<Project | null>(null);
+  const [preview, setPreview] = useState<{ candidate: Candidate; playing: boolean; currentTime: number; volume: number; muted: boolean } | null>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
     let t: any;
     const load = async () => {
       const rows = await api.listCandidates(id!);
       setCandidates(rows);
+      try {
+        const p = await api.getProject(id!);
+        setProject(p);
+      } catch { /* project fetch may fail */ }
       setLoading(false);
       t = setTimeout(load, 3000);
     };
@@ -28,6 +35,37 @@ export default function RankedMomentsPage() {
     setSelectedIds(next);
   };
 
+  const openPreview = (c: Candidate) => {
+    setPreview({ candidate: c, playing: true, currentTime: c.start_time, volume: 1, muted: false });
+  };
+
+  const closePreview = () => {
+    setPreview(null);
+  };
+
+  const togglePreviewPlay = () => {
+    if (!preview) return;
+    setPreview({ ...preview, playing: !preview.playing });
+    const v = videoRef.current;
+    if (v) { if (preview.playing) v.pause(); else v.play().catch(() => {}); }
+  };
+
+  const skipPreview = (delta: number) => {
+    if (!preview) return;
+    const v = videoRef.current;
+    if (v) {
+      v.currentTime = Math.max(preview.candidate.start_time, Math.min(preview.candidate.end_time, v.currentTime + delta));
+      setPreview({ ...preview, currentTime: v.currentTime });
+    }
+  };
+
+  const togglePreviewMute = () => {
+    if (!preview) return;
+    setPreview({ ...preview, muted: !preview.muted });
+    const v = videoRef.current;
+    if (v) v.muted = !preview.muted;
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -39,7 +77,7 @@ export default function RankedMomentsPage() {
           <Button onClick={() => setSelectedIds(new Set(candidates.map((c) => c.id)))} disabled={loading} size="sm">Select all</Button>
           <Button onClick={() => setSelectedIds(new Set())} variant="outline" size="sm" disabled={loading}>Clear</Button>
           <Button onClick={() => window.location.reload()} variant="outline" size="sm" disabled={loading}>
-            <RefreshCw className="w-4 h-4 mr-2" /> Recalculate
+            Recalculate
           </Button>
         </div>
       </div>
@@ -82,7 +120,7 @@ export default function RankedMomentsPage() {
               <Button size="sm" variant="outline" onClick={() => api.updateCandidate(id!, c.id, { start_time: Math.max(0, c.start_time - 2), end_time: c.end_time + 2 })}>
                 <Clock className="w-3 h-3" /> ±2s
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => toggle(c.id)}>
+              <Button size="sm" variant="ghost" onClick={() => openPreview(c)}>
                 <Play className="w-3 h-3" />
               </Button>
             </div>
@@ -96,6 +134,68 @@ export default function RankedMomentsPage() {
           <Button onClick={() => (selectedIds.size ? navigateGenerate(id!, Array.from(selectedIds)) : null)} className="w-full">
             Generate {selectedIds.size} clip(s)
           </Button>
+        </div>
+      )}
+
+      {/* candidate preview modal */}
+      {preview && project?.source_path && (
+        <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4">
+          <div className="bg-black rounded-xl border border-white/10 overflow-hidden w-full max-w-2xl">
+            <div className="p-4 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-bold text-primary">#{preview.candidate.rank}</span>
+                <span className="text-sm text-white">{preview.candidate.title}</span>
+                <span className="text-xs text-muted-foreground">{preview.candidate.start_time.toFixed(1)}s → {preview.candidate.end_time.toFixed(1)}s</span>
+              </div>
+              <Button size="sm" variant="outline" onClick={closePreview}>
+                <X className="w-4 h-4" />
+              </Button>
+            </div>
+            <div className="relative bg-black w-full h-64 flex items-center justify-center">
+              <video
+                ref={videoRef}
+                className="w-full h-full object-cover"
+                src={`/api/data${project.source_path?.replace(/^\/api\/data/, '') || project.source_path || ''}`}
+                controls
+                autoPlay
+              />
+            </div>
+            <div className="p-3">
+              <div className="flex items-center justify-between text-xs text-muted-foreground mb-2">
+                <span>{preview.currentTime.toFixed(1)}s</span>
+                <span>{preview.candidate.end_time.toFixed(1)}s</span>
+              </div>
+              <input
+                type="range"
+                min={preview.candidate.start_time}
+                max={preview.candidate.end_time}
+                step="0.1"
+                value={preview.currentTime}
+                onChange={(e) => {
+                  const v = videoRef.current;
+                  if (v) v.currentTime = Number(e.target.value);
+                  setPreview({ ...preview, currentTime: Number(e.target.value) });
+                }}
+                className="w-full h-1.5 accent-primary cursor-pointer -mt-0.5"
+              />
+              <div className="flex items-center gap-3 mt-3">
+                <Button size="sm" variant="outline" onClick={() => skipPreview(-5)}>
+                  <SkipBack className="w-3 h-3" /> -5s
+                </Button>
+                <Button size="sm" onClick={togglePreviewPlay}>
+                  {preview.playing ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => skipPreview(5)}>
+                  +5s <SkipForward className="w-3 h-3" />
+                </Button>
+                <Button size="sm" variant="outline" onClick={togglePreviewMute}>
+                  {preview.muted ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
+                </Button>
+                <p className="ml-auto text-xs text-white">{preview.candidate.score.toFixed(0)}/100</p>
+              </div>
+            </div>
+          </div>
+          <div className="absolute inset-0 bg-black/80" onClick={closePreview} />
         </div>
       )}
     </div>
