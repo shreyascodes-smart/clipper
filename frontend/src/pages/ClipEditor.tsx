@@ -64,6 +64,8 @@ export default function ClipEditorPage() {
     const s = Math.floor(t % 60);
     const cs = Math.round((t % 1) * 100);
     return `${m}:${s.toString().padStart(2, "0")}.${cs.toString().padStart(2, "0")}`;
+  }
+
   async function saveTranscript() {
     if (!clip) return;
     const full = draft.map((w: any) => ({ word: w.word, start: w.start, end: w.end, speaker: w.speaker || null }));
@@ -223,4 +225,3 @@ export default function ClipEditorPage() {
     </div>
   );
 }
-  }
