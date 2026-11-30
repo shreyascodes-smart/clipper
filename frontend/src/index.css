@@ -4,41 +4,82 @@
 
 @layer base {
   :root {
-    --background: 222 22% 8%;
-    --foreground: 210 40% 98%;
-    --card: 222 22% 11%;
-    --card-foreground: 210 40% 98%;
-    --popover: 222 22% 9%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 210 100% 50%;
-    --primary-foreground: 222 47% 11%;
-    --secondary: 222 22% 15%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 222 22% 15%;
-    --muted-foreground: 215 20% 65%;
-    --accent: 215 25% 60%;
-    --accent-foreground: 222 47% 11%;
-    --destructive: 0 72% 55%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 222 22% 20%;
-    --input: 222 22% 20%;
-    --ring: 210 100% 50%;
-    --radius: 0.75rem;
-    --font-sans: Inter, system-ui, sans-serif;
+    /* Deep charcoal, layered surfaces */
+    --background: 224 20% 5%;
+    --surface: 224 18% 8%;
+    --surface-2: 224 16% 11%;
+    --surface-3: 224 14% 14%;
+    --foreground: 220 16% 96%;
+    --muted-foreground: 222 10% 58%;
+
+    /* Restrained violet accent (not loud blue) */
+    --primary: 258 88% 62%;
+    --primary-foreground: 0 0% 100%;
+    --primary-hover: 258 88% 68%;
+
+    --success: 152 62% 48%;
+    --warning: 36 92% 58%;
+    --destructive: 352 78% 58%;
+    --info: 200 85% 56%;
+
+    --border: 224 14% 17%;
+    --border-strong: 224 14% 24%;
+    --input: 224 14% 20%;
+    --ring: 258 88% 62%;
+    --radius: 0.625rem;
+    --font-sans: Inter, system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   }
 
   * { border-color: hsl(var(--border)); }
+  html, body, #root { height: 100%; }
   body {
     background: hsl(var(--background));
     color: hsl(var(--foreground));
     font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
     overflow-x: hidden;
   }
+  ::selection { background: hsl(var(--primary) / 0.28); }
+  /* Refined scrollbars */
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: hsl(var(--surface-3)); border-radius: 6px; border: 2px solid transparent; background-clip: content-box; }
+  ::-webkit-scrollbar-thumb:hover { background: hsl(var(--border-strong)); background-clip: content-box; }
 }
 
 @layer components {
-  .glass { background: hsl(var(--card) / 0.7); backdrop-filter: blur(8px); }
-  .panel { border: 1px solid hsl(var(--border)); border-radius: var(--radius); background: hsl(var(--card)); }
-  .btn-primary { @apply bg-primary text-primary-foreground px-4 py-2 rounded-md font-medium transition hover:bg-blue-600/90 disabled:opacity-50; }
-  .btn-ghost { @apply h-10 w-10 rounded-md border border-border text-muted-foreground hover:bg-secondary hover:text-secondary-foreground transition; }
+  .surface { background: hsl(var(--surface)); border: 1px solid hsl(var(--border)); border-radius: var(--radius); }
+  .surface-2 { background: hsl(var(--surface-2)); border: 1px solid hsl(var(--border)); border-radius: var(--radius); }
+  .hairline { border-color: hsl(var(--border)); }
+  .subtle { color: hsl(var(--muted-foreground)); }
+  .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+  /* Nav */
+  .nav-item { @apply flex items-center gap-3 px-3 py-[7px] rounded-[7px] text-[13px] font-medium text-[hsl(var(--muted-foreground))] transition-colors; }
+  .nav-item:hover { @apply bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))]; }
+  .nav-item.active { @apply bg-[hsl(var(--surface-3))] text-[hsl(var(--foreground))]; }
+  .nav-item.active .nav-dot { opacity: 1; }
+
+  /* Buttons */
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-[7px] text-[13px] font-medium transition-all disabled:opacity-45 disabled:pointer-events-none select-none; }
+  .btn-primary { @apply btn bg-[hsl(var(--primary))] text-white px-3.5 h-9 hover:bg-[hsl(var(--primary-hover))] shadow-[0_1px_0_rgba(255,255,255,0.06)_inset]; }
+  .btn-ghost { @apply btn h-9 px-3 text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--surface-2))] hover:text-[hsl(var(--foreground))]; }
+  .btn-outline { @apply btn h-9 px-3 border border-[hsl(var(--border))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-2))] hover:border-[hsl(var(--border-strong))]; }
+  .btn-danger { @apply btn h-9 px-3 bg-[hsl(var(--destructive)/0.14)] text-[hsl(var(--destructive))] hover:bg-[hsl(var(--destructive)/0.22)]; }
+
+  /* Inputs */
+  .input { @apply h-9 w-full rounded-[7px] border border-[hsl(var(--input))] bg-[hsl(var(--surface-2))] px-3 text-[13px] text-[hsl(var(--foreground))] placeholder:text-[hsl(var(--muted-foreground)/0.7)] focus:outline-none focus:border-[hsl(var(--primary))] focus:ring-2 focus:ring-[hsl(var(--primary)/0.25)] transition; }
+
+  /* Badges */
+  .badge { @apply inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium; }
+  .badge-neutral { @apply badge bg-[hsl(var(--surface-3))] text-[hsl(var(--muted-foreground))]; }
+  .badge-accent { @apply badge bg-[hsl(var(--primary)/0.15)] text-[hsl(var(--primary))]; }
+  .badge-success { @apply badge bg-[hsl(var(--success)/0.15)] text-[hsl(var(--success))]; }
+  .badge-warn { @apply badge bg-[hsl(var(--warning)/0.15)] text-[hsl(var(--warning))]; }
+  .badge-danger { @apply badge bg-[hsl(var(--destructive)/0.15)] text-[hsl(var(--destructive))]; }
+
+  .stat-label { @apply text-[11px] uppercase tracking-wider font-medium text-[hsl(var(--muted-foreground))]; }
+  .stat-value { @apply text-[22px] font-semibold tracking-tight; }
 }

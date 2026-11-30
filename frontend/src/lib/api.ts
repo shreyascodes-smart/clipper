@@ -84,12 +84,13 @@ async function request<T = any>(path: string, opts: RequestInit = {}): Promise<T
 
 export const api = {
   listProjects: () => request<Project[]>("/projects"),
-  createProject: (body: { name: string; source_url?: string }) =>
-    request<{ id: string; status: string }>("/projects", {
-      method: "POST",
-      body: JSON.stringify(body),
+  createProjectForm: (fd: FormData) =>
+    fetch(`${BASE}/projects`, { method: "POST", body: fd }).then(async (r) => {
+      if (!r.ok) throw new Error(await r.text());
+      return r.json() as Promise<{ id: string; status: string; job_id?: string }>;
     }),
   getProject: (id: string) => request<Project>(`/projects/${id}`),
+  systemStatus: () => request<any>("/system/status"),
   startAnalysis: (id: string, body?: any) =>
     request<{ job_id: string; status: string }>(`/projects/${id}/analyze`, {
       method: "POST",
@@ -108,6 +109,8 @@ export const api = {
   getClip: (id: string) => request<Clip>(`/clips/${id}`),
   updateClip: (id: string, body: any) =>
     request<Clip>(`/clips/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  rerenderClip: (id: string) =>
+    request<{ clip_id: string; job_id: string; status: string }>(`/clips/${id}/rerender`, { method: "POST" }),
   listJobs: (project_id?: string) =>
     request<Job[]>(`/jobs${project_id ? `?project_id=${project_id}` : ""}`),
   cancelJob: (id: string) => request(`/jobs/${id}/cancel`, { method: "POST" }),

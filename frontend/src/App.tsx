@@ -1,5 +1,11 @@
-import { Routes, Route, NavLink, useLocation, useNavigate } from "react-router-dom";
-import { LayoutDashboard, Film, Play, Edit3, Layers, Settings as SettingsIcon, BarChart3, Upload, ShieldAlert } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Routes, Route, NavLink, useLocation } from "react-router-dom";
+import {
+  LayoutDashboard, Film, Layers, Settings as SettingsIcon, Upload, ShieldAlert,
+  Scissors, Search, Bell, Cpu,
+} from "lucide-react";
+import { api } from "./lib/api";
+import { Badge } from "./components/ui";
 import NewProjectPage from "./pages/NewProject";
 import AnalysisPage from "./pages/Analysis";
 import RankedMomentsPage from "./pages/RankedMoments";
@@ -9,8 +15,9 @@ import ExportCenterPage from "./pages/ExportCenter";
 import ProjectLibraryPage from "./pages/ProjectLibrary";
 import SettingsPageCmp from "./pages/SettingsPage";
 import ProviderDashboardPage from "./pages/ProviderDashboard";
+import DashboardPage from "./pages/Dashboard";
 
-const pages: { path: string; label: string; icon: any }[] = [
+const nav: { path: string; label: string; icon: any }[] = [
   { path: "/", label: "Dashboard", icon: LayoutDashboard },
   { path: "/new", label: "New Project", icon: Upload },
   { path: "/library", label: "Project Library", icon: Film },
@@ -20,43 +27,84 @@ const pages: { path: string; label: string; icon: any }[] = [
 ];
 
 export default function App() {
+  const location = useLocation();
+  const isEditor = location.pathname.includes("/editor");
+  const [activeJobs, setActiveJobs] = useState(0);
+
+  useEffect(() => {
+    let t: any;
+    const poll = async () => {
+      try {
+        const jobs = await api.listJobs();
+        const active = jobs.filter((j) => !["COMPLETED", "FAILED", "CANCELLED"].includes(j.status));
+        setActiveJobs(active.length);
+      } catch { /* ignore */ }
+      t = setTimeout(poll, 4000);
+    };
+    poll();
+    return () => clearTimeout(t);
+  }, []);
+
+  if (isEditor) {
+    return (
+      <Routes>
+        <Route path="/clips/:id/editor" element={<ClipEditorPage />} />
+      </Routes>
+    );
+  }
+
   return (
-    <div className="flex h-screen">
-      <nav className="w-72 border-r border-border flex flex-col">
-        <div className="p-5 flex items-center gap-2">
-          <div className="w-8 h-8 rounded bg-primary flex items-center justify-center text-primary-foreground font-bold text-sm">C</div>
-          <span className="font-semibold tracking-tight">Clippers</span>
+    <div className="flex h-screen bg-[hsl(var(--background))]">
+      <nav className="w-[248px] shrink-0 border-r border-[hsl(var(--border))] flex flex-col bg-[hsl(var(--surface))]">
+        <div className="h-14 px-4 flex items-center gap-2.5 border-b border-[hsl(var(--border))]">
+          <div className="w-7 h-7 rounded-[8px] bg-[hsl(var(--primary))] flex items-center justify-center text-white">
+            <Scissors className="w-4 h-4" />
+          </div>
+          <span className="font-semibold tracking-tight text-[14px]">Clippers</span>
+          <span className="badge-neutral ml-auto">v0.2</span>
         </div>
-        <div className="flex-1 overflow-y-auto p-2 space-y-1">
-          {pages.map((p) => (
-            <NavLink
-              key={p.path}
-              to={p.path}
-              className={({ isActive }) =>
-                `flex items-center gap-3 px-3 py-2 rounded-md text-sm text-muted-foreground transition ${
-                  isActive ? "bg-primary text-primary-foreground" : "hover:bg-secondary hover:text-foreground"
-                }`
-              }
-            >
+        <div className="flex-1 overflow-y-auto p-2 space-y-0.5">
+          <div className="px-2 pt-2 pb-1 stat-label">Workspace</div>
+          {nav.map((p) => (
+            <NavLink key={p.path} to={p.path} end={p.path === "/"} className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}>
               <p.icon className="w-4 h-4" />
               {p.label}
             </NavLink>
           ))}
         </div>
+        <div className="p-3 border-t border-[hsl(var(--border))]">
+          <div className="surface-2 p-3 flex items-center gap-2.5">
+            <Cpu className="w-4 h-4 text-[hsl(var(--success))]" />
+            <div className="min-w-0">
+              <div className="text-[12px] font-medium truncate">Local engine</div>
+              <div className="text-[11px] subtle">{activeJobs > 0 ? `${activeJobs} job${activeJobs > 1 ? "s" : ""} running` : "Idle"}</div>
+            </div>
+          </div>
+        </div>
       </nav>
+
       <div className="flex-1 flex flex-col overflow-hidden">
-        <main className="flex-1 overflow-y-auto bg-background p-6">
+        <header className="h-14 shrink-0 border-b border-[hsl(var(--border))] flex items-center gap-3 px-5 bg-[hsl(var(--surface)/0.6)]">
+          <div className="relative flex-1 max-w-md">
+            <Search className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 subtle" />
+            <input className="input pl-8" placeholder="Search projects, clips…" />
+          </div>
+          <div className="ml-auto flex items-center gap-2">
+            {activeJobs > 0 && <Badge tone="accent"><span className="w-1.5 h-1.5 rounded-full bg-[hsl(var(--primary))] animate-pulse" /> Processing {activeJobs}</Badge>}
+            <button className="btn btn-ghost h-8 w-8 p-0"><Bell className="w-4 h-4" /></button>
+          </div>
+        </header>
+        <main className="flex-1 overflow-y-auto">
           <Routes>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/new" element={<NewProject />} />
-            <Route path="/projects/:id/analysis" element={<Analysis />} />
-            <Route path="/projects/:id/candidates" element={<RankedMoments />} />
-            <Route path="/projects/:id/generate" element={<ClipGeneration />} />
-            <Route path="/clips/:id/editor" element={<ClipEditor />} />
-            <Route path="/export" element={<ExportCenter />} />
-            <Route path="/library" element={<ProjectLibrary />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="/settings/providers" element={<ProviderDashboard />} />
+            <Route path="/" element={<DashboardPage />} />
+            <Route path="/new" element={<NewProjectPage />} />
+            <Route path="/projects/:id/analysis" element={<AnalysisPage />} />
+            <Route path="/projects/:id/candidates" element={<RankedMomentsPage />} />
+            <Route path="/projects/:id/generate" element={<ClipGenerationPage />} />
+            <Route path="/export" element={<ExportCenterPage />} />
+            <Route path="/library" element={<ProjectLibraryPage />} />
+            <Route path="/settings" element={<SettingsPageCmp />} />
+            <Route path="/settings/providers" element={<ProviderDashboardPage />} />
           </Routes>
         </main>
       </div>
@@ -64,26 +112,14 @@ export default function App() {
   );
 }
 
-// lazy page placeholders (wired below)
-function Dashboard() { return <Page title="Dashboard" subtitle="Recent projects and processing activity"><div className="text-muted-foreground">Projects will appear here after you create your first project.</div></Page>; }
-function NewProject() { return <NewProjectPage />; }
-function Analysis() { return <AnalysisPage />; }
-function RankedMoments() { return <RankedMomentsPage />; }
-function ClipGeneration() { return <ClipGenerationPage />; }
-function ClipEditor() { return <ClipEditorPage />; }
-function ExportCenter() { return <ExportCenterPage />; }
-function ProjectLibrary() { return <ProjectLibraryPage />; }
-function SettingsPage() { return <SettingsPageCmp />; }
-function ProviderDashboard() { return <ProviderDashboardPage />; }
-
-function Page({ children, title, subtitle }: { children: React.ReactNode; title: string; subtitle?: string }) {
+export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: React.ReactNode }) {
   return (
-    <div className="space-y-3">
+    <div className="flex items-start justify-between gap-4 mb-5">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {subtitle && <p className="text-muted-foreground">{subtitle}</p>}
+        <h1 className="text-[20px] font-semibold tracking-tight">{title}</h1>
+        {subtitle && <p className="mt-0.5 text-[13px] subtle">{subtitle}</p>}
       </div>
-      <div className="border border-border panel p-6">{children}</div>
+      {actions && <div className="flex items-center gap-2">{actions}</div>}
     </div>
   );
 }
