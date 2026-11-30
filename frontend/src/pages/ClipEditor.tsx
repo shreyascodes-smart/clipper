@@ -30,9 +30,14 @@ export default function ClipEditorPage() {
   const [trimStart, setTrimStart] = useState<number>(0);
   const [trimEnd, setTrimEnd] = useState<number>(0);
   const [draggingTrim, setDraggingTrim] = useState<"start" | "end" | null>(null);
+  const [draggingKf, setDraggingKf] = useState<{
+    i: number; side: "start" | "end" | "move";
+    s: number; e: number; mouseStartX: number;
+  } | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const rafRef = useRef<number | null>(null);
   const highlightIdx = useRef<number>(-1);
+  const timelineRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     load();
@@ -62,6 +67,11 @@ export default function ClipEditorPage() {
     pushHistory();
     const next = draft.map((w, idx) => idx === i ? { ...w, [field]: value } : w);
     setDraft(next);
+  }
+
+  /* set a word's timing without history (used during live drag) */
+  function moveWordTime(i: number, field: string, value: any) {
+    setDraft(draft.map((w, idx) => idx === i ? { ...w, [field]: value } : w));
   }
 
   function undo() {
@@ -198,6 +208,56 @@ export default function ClipEditorPage() {
     };
   }, [draggingTrim, handleTrimMove, handleTrimEnd]);
 
+  /* ---------- caption keyframes (word timing) ---------- */
+
+  const handleKfStart = useCallback((e: React.MouseEvent, i: number, side: "start" | "end" | "move") => {
+    e.preventDefault();
+    e.stopPropagation();
+    pushHistory();
+    const w = draft[i];
+    setDraggingKf({ i, side, s: w.start, e: w.end, mouseStartX: e.clientX });
+  }, [draft]);
+
+  const handleKfMove = useCallback((e: MouseEvent) => {
+    if (!draggingKf || !clip || !timelineRef.current) return;
+    const rect = timelineRef.current.getBoundingClientRect();
+    const span = (clip.end_time || 0) - (clip.start_time || 0);
+    if (span <= 0) return;
+    const dx = (e.clientX - draggingKf.mouseStartX) / rect.width;
+    const dt = dx * span;
+    let ns = draggingKf.s, ne = draggingKf.e;
+    const w = draft[draggingKf.i];
+    const minDur = 0.1;
+    if (draggingKf.side === "start") {
+      ns = Math.max((clip.start_time || 0), Math.min(draggingKf.s + dt, w.end - minDur));
+    } else if (draggingKf.side === "end") {
+      ne = Math.min((clip.end_time || 0), Math.max(draggingKf.e + dt, w.start + minDur));
+    } else {
+      ns = Math.max((clip.start_time || 0), draggingKf.s + dt);
+      ne = Math.min((clip.end_time || 0), draggingKf.e + dt);
+    }
+    moveWordTime(draggingKf.i, "start", ns);
+    moveWordTime(draggingKf.i, "end", ne);
+  }, [draggingKf, clip, draft]);
+
+  const handleKfEnd = useCallback(() => {
+    setDraggingKf(null);
+  }, []);
+
+  /* global drag for keyframes */
+  useEffect(() => {
+    const onMove = (e: MouseEvent) => handleKfMove(e);
+    const onUp = () => { if (draggingKf) handleKfEnd(); };
+    if (draggingKf) {
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    }
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+  }, [draggingKf, handleKfMove, handleKfEnd]);
+
   async function saveTranscript() {
     if (!clip) return;
     const full = draft.map((w: any) => ({ word: w.word, start: w.start, end: w.end, speaker: w.speaker || null }));
@@ -324,7 +384,7 @@ export default function ClipEditorPage() {
           </div>
 
           <div className="col-span-2 grid gap-4 md:grid-cols-4">
-            <div className="col-span-2 panel p-4">
+            <div className="col-span-4 panel p-4">
               <div className="flex items-center justify-between mb-3">
                 <span className="font-semibold">Transcript — word-level timing</span>
                 <div className="flex gap-2">
@@ -356,6 +416,80 @@ export default function ClipEditorPage() {
                   </div>
                 ))}
               </div>
+            </div>
+
+            <div className="col-span-4 panel p-4">
+              <div className="flex items-center justify-between mb-3">
+                <span className="font-semibold">Caption keyframes — word timing</span>
+                <p className="text-xs text-muted-foreground">Drag edges to retime, drag body to shift. Applied on render.</p>
+              </div>
+              {clip && draft.length > 0 ? (
+                <div ref={timelineRef} className="relative h-24 border border-border rounded-lg overflow-hidden bg-background/20">
+                  {/* time ruler */}
+                  <div className="absolute top-0 left-0 right-0 h-4 pointer-events-none flex items-end">
+                    {[0, 5, 10, 15, 20, 25, 30].map((mark) => {
+                      const cs = clip.start_time || 0;
+                      const ce = clip.end_time || cs + 10;
+                      const span = ce - cs;
+                      if (mark < cs || mark > ce) return null;
+                      const left = ((mark - cs) / span) * 100;
+                      return (
+                        <div key={mark} className="absolute left-0" style={{ left: `${left}%`, transform: "translateX(-50%)" }}>
+                          <div className="w-px h-2 bg-border absolute bottom-0 left-1/2 -translate-x-1/2" />
+                          <span className="text-[10px] text-muted-foreground absolute bottom-full mb-1 whitespace-nowrap">{mark}s</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {/* word tracks */}
+                  <div className="absolute top-5 left-0 right-0 h-14">
+                    {draft.map((w, i) => {
+                      const cs = clip.start_time || 0;
+                      const ce = clip.end_time || cs + 10;
+                      const span = ce - cs;
+                      const left = ((w.start - cs) / span) * 100;
+                      const width = Math.max(((w.end - w.start) / span) * 100, 1.5);
+                      const active = draggingKf?.i === i;
+                      return (
+                        <div
+                          key={i}
+                          className="absolute top-1/2 -translate-y-1/2"
+                          style={{ left: `${left}%`, width: `${width}%` }}
+                        >
+                          {/* start edge */}
+                          <div
+                            className="w-1.5 bg-primary absolute left-0 top-0 bottom-0 cursor-col-resize"
+                            onMouseDown={(e) => handleKfStart(e, i, "start")}
+                          />
+                          {/* end edge */}
+                          <div
+                            className="w-1.5 bg-primary absolute right-0 top-0 bottom-0 cursor-col-resize"
+                            onMouseDown={(e) => handleKfStart(e, i, "end")}
+                          />
+                          {/* body (move) */}
+                          <div
+                            className="h-6 bg-primary/10 border border-primary/40 rounded-md flex items-center justify-center text-[10px] font-mono text-primary cursor-grab active:cursor-grabbing overflow-hidden truncate"
+                            style={{
+                              left: "1.5px",
+                              right: "1.5px",
+                              top: "50%",
+                              transform: "translateY(-50%)",
+                              position: "absolute",
+                              background: active ? "rgba(99, 102, 241, 0.35)" : undefined,
+                            }}
+                            onMouseDown={(e) => handleKfStart(e, i, "move")}
+                            title={`${w.word} ${timeStr(w.start)} → ${timeStr(w.end)}`}
+                          >
+                            {w.word}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div className="text-xs text-muted-foreground text-center py-4">No words to time.</div>
+              )}
             </div>
 
             <div className="col-span-2 panel p-4">
