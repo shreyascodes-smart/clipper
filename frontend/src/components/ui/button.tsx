@@ -39,4 +39,4 @@ function Button({ className, variant, size, ...props }: ButtonProps) {
 
 Button.displayName = "Button";
 
-export { Button, cn, buttonVariants };
+export { Button, buttonVariants };

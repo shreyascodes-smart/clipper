@@ -1,8 +1,3 @@
-export default function ClipEditorPage() {
-  const { id } = useParams();
-  return <div className="p-6 text-[hsl(var(--muted-foreground))] text-[13px]">Loading editor for clip {id}…</div>;
-}
-
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api } from "../lib/api";
