@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams, useSearchParams, useNavigate } from "react-router-dom";
 import { api, Clip } from "../lib/api";
 import { Button } from "../components/ui/button";
-import { Film } from "lucide-react";
+import { Film, RefreshCw, X } from "lucide-react";
 
 export default function ClipGenerationPage() {
   const { id } = useParams();
@@ -13,6 +13,7 @@ export default function ClipGenerationPage() {
   const [jobs, setJobs] = useState<{ clip_id: string; job_id: string; status: string; progress: number }[]>([]);
   const [created, setCreated] = useState(false);
   const [clips, setClips] = useState<Clip[]>([]);
+  const [cancelling, setCancelling] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (!created && candidateIds.length) {
@@ -65,6 +66,23 @@ export default function ClipGenerationPage() {
     setCreated(true);
   }
 
+  async function cancelJob(jobId: string) {
+    setCancelling((s) => new Set([...s, jobId]));
+    try {
+      await api.cancelJob(jobId);
+    } finally {
+      setCancelling((s) => { const n = new Set(s); n.delete(jobId); return n; });
+    }
+  }
+
+  async function rerenderClip(clipId: string) {
+    try {
+      await api.rerenderClip(clipId);
+    } catch (e) {
+      // job may already exist; refresh will pick it up
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -99,14 +117,21 @@ export default function ClipGenerationPage() {
                 <div className="bg-primary h-2 rounded-full" style={{ width: `${j.progress}%` }} />
               </div>
             </div>
-            <div className="text-right">
+            <div className="flex items-center gap-2 text-right">
               {j.status === "COMPLETED" && (
                 <Button size="sm" variant="outline" onClick={() => navigate(`/clips/${j.clip_id}/editor`)}>
                   Open editor
                 </Button>
               )}
+              {(j.status === "QUEUED" || j.status === "RENDERING" || j.status === "DOWNLOADING" || j.status === "TRANSCRIBING" || j.status === "ANALYZING" || j.status === "RANKING") && (
+                <Button size="sm" variant="outline" onClick={() => cancelJob(j.job_id)} disabled={cancelling.has(j.job_id)}>
+                  {cancelling.has(j.job_id) ? <X className="w-3 h-3" animate-spin /> : <X className="w-3 h-3" />} Cancel
+                </Button>
+              )}
               {j.status === "FAILED" && (
-                <Button size="sm" variant="destructive">Retry</Button>
+                <Button size="sm" variant="destructive" onClick={() => j.clip_id && rerenderClip(j.clip_id)}>
+                  <RefreshCw className="w-3 h-3" /> Retry
+                </Button>
               )}
             </div>
           </div>

@@ -58,6 +58,14 @@ async def ws_job(websocket: WebSocket, job_id: str):
             from app.db.models import JobStatus
             if job.status in (JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.CANCELLED):
                 break
-            await job_manager.wait(job_id, timeout=5.0)
+            # Wait for a status change, but keep the socket alive with a ping.
+            # wait() returns True when job_manager signals an update; timeout keeps
+            # the connection alive so clients don't drop on idle.
+            updated = await job_manager.wait(job_id, timeout=25.0)
+            if not updated:
+                try:
+                    await websocket.send_json({"type": "ping"})
+                except Exception:
+                    break
     except WebSocketDisconnect:
         pass
