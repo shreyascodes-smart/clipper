@@ -349,8 +349,8 @@ def render_clip(
         _cb(45, "Encoding")
         encoder, enc_opts = choose_encoder()
         cmd = [
-            settings.FFMPEG_BIN, "-y", "-v", "error",
-            "-ss", str(start),
+            settings.FFMPEG_BIN, "-y", "-v", "error", "-stats",
+            "-ss", str(start),  # Fast seek (before input)
             "-i", str(source_path),
             "-t", str(dur),
             "-vf", vf,
@@ -361,10 +361,19 @@ def render_clip(
             "-pix_fmt", "yuv420p",
             "-movflags", "+faststart",
             "-af", f"afade=t=in:st=0:d=0.3,afade=t=out:st={max(0.1, dur - 0.3)}:d=0.3",
-            str(tmp_path),
         ]
+        
+        # Add hardware decode if using NVENC
+        if encoder == "h264_nvenc":
+            # Insert hardware decoder before input for even faster processing
+            cmd.insert(1, "-hwaccel")
+            cmd.insert(2, "cuda")
+            cmd.insert(3, "-hwaccel_output_format")
+            cmd.insert(4, "cuda")
+        
+        cmd.append(str(tmp_path))
 
-        logger.info("render.start", extra={"clip_id": clip_id, "encoder": encoder})
+        logger.info("render.start", extra={"clip_id": clip_id, "encoder": encoder, "duration": dur})
         res = subprocess.run(cmd, capture_output=True, text=True)
         if res.returncode != 0:
             return RenderResult(ok=False, error=res.stderr.strip()[-1500:])

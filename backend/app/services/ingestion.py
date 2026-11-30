@@ -114,7 +114,7 @@ def _eval_fps(rate: str) -> float:
 
 
 def download_youtube(url: str, dest_dir: Path) -> Dict[str, Any]:
-    """Download via yt-dlp with exponential-backoff retries. Only public, lawful videos; user is responsible for rights."""
+    """Download via yt-dlp with exponential-backoff retries and optimized settings."""
     import json
     import time
 
@@ -123,11 +123,16 @@ def download_youtube(url: str, dest_dir: Path) -> Dict[str, Any]:
     cmd = [
         "python", "-m", "yt_dlp",
         "--no-playlist",
-        "-f",
-        settings.YTDLP_FORMAT,
+        "-f", settings.YTDLP_FORMAT,
         "--merge-output-format", "mp4",
-        "-o",
-        out_tmpl,
+        # Speed optimizations
+        "--concurrent-fragments", "4",  # Download 4 fragments at once
+        "--buffer-size", "16K",  # Larger buffer
+        "--no-check-certificates",  # Skip cert check for speed (use with caution)
+        # Progress and error handling
+        "--no-warnings",
+        "--progress",
+        "-o", out_tmpl,
         url,
     ]
 

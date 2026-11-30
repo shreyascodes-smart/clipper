@@ -15,32 +15,32 @@ class Settings(BaseSettings):
     FFMPEG_BIN: str = "ffmpeg"
     FFPROBE_BIN: str = "ffprobe"
 
-    # --- Concurrency / resources ---
-    MAX_CONCURRENT_RENDERS: int = 1
-    MAX_ANALYSIS_JOBS: int = 1
+    # --- Concurrency / resources (optimized for RTX 4050 6GB VRAM) ---
+    MAX_CONCURRENT_RENDERS: int = 2  # Can handle 2 clips with NVENC (HW encoder)
+    MAX_ANALYSIS_JOBS: int = 1  # Keep 1 to avoid VRAM contention with Whisper
     RAM_SAFETY_PERCENT: int = 80
     GPU_VRAM_SAFETY_PERCENT: int = 85
 
-    # --- ASR ---
-    WHISPER_MODEL: str = "base"
-    WHISPER_DEVICE: str = "cpu"   # cpu | cuda
-    WHISPER_COMPUTE_TYPE: str = "int8"  # int8 | float16 | float32
+    # --- ASR (GPU accelerated) ---
+    WHISPER_MODEL: str = "base"  # base is fast, small is faster but less accurate
+    WHISPER_DEVICE: str = "cuda"   # GPU acceleration (5-10x faster than CPU)
+    WHISPER_COMPUTE_TYPE: str = "float16"  # float16 for GPU, int8 for CPU
 
-    # --- Output presets ---
+    # --- Output presets (optimized for speed + quality) ---
     OUTPUT_WIDTH_1080P: int = 1080
     OUTPUT_HEIGHT_1080P: int = 1920
     OUTPUT_WIDTH_720P: int = 720
     OUTPUT_HEIGHT_720P: int = 1280
     DEFAULT_FPS: int = 30
-    DEFAULT_PRESET: str = "medium"   # ffmpeg preset
-    DEFAULT_CRF: int = 23
+    DEFAULT_PRESET: str = "fast"   # NVENC hardware encoder (fast is faster than medium)
+    DEFAULT_CRF: int = 23  # Good quality for NVENC
     DEFAULT_AUDIO_BITRATE: str = "128k"
 
-    # --- YouTube ingestion (yt-dlp) ---
+    # --- YouTube ingestion (yt-dlp optimized) ---
     YTDLP_ENABLED: bool = True
-    YTDLP_FORMAT: str = "bestvideo+bestaudio/best"
-    YTDLP_MAX_RETRIES: int = 3
-    YTDLP_RETRY_BASE_DELAY: float = 2.0
+    YTDLP_FORMAT: str = "bestvideo[height<=1080]+bestaudio/best[height<=1080]"  # Limit to 1080p for speed
+    YTDLP_MAX_RETRIES: int = 5  # More retries for reliability
+    YTDLP_RETRY_BASE_DELAY: float = 1.0  # Faster retry
 
     # --- API authentication & rate limiting ---
     API_KEY: str = ""                     # when set, X-API-Key required on all API routes
