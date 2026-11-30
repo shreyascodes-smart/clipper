@@ -3,11 +3,6 @@ import { clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 
 export function cn(...inputs: any[]) { return twMerge(clsx(inputs)); }
-import * as React from "react";
-import { clsx } from "clsx";
-import { twMerge } from "tailwind-merge";
-
-export function cn(...inputs: any[]) { return twMerge(clsx(inputs)); }
 
 export function Card({ className, children, ...p }: React.HTMLAttributes<HTMLDivElement>) {
   return <div className={cn("surface", className)} {...p}>{children}</div>;
