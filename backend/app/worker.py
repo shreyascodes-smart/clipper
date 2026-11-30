@@ -158,7 +158,33 @@ async def _handle_render_clip(job, job_id: str) -> None:
         start, end = clip.start_time, clip.end_time
         # Fetch source_path from project
         res2 = await session.execute(select(Project.source_path).where(Project.id == project_id))
-        source_path = res2.scalar_one_or_none() or ""
+        source_path = res2.scalar_one_or_none()
+        
+        # CRITICAL: Validate source_path exists before attempting render
+        if not source_path:
+            error_msg = f"Project {project_id[:8]} has no source_path - ingestion may have failed"
+            logger.error("render.no_source", extra={"project_id": project_id, "clip_id": clip_id})
+            await job_manager.update_progress(job_id, status=JobStatus.FAILED, error=error_msg)
+            async with async_session_factory() as s2:
+                c2 = await s2.get(Clip, clip_id)
+                if c2:
+                    c2.status = "failed"
+                    c2.error = error_msg
+                    await s2.commit()
+            return
+        
+        source_path_obj = Path(source_path)
+        if not source_path_obj.exists():
+            error_msg = f"Source file not found: {source_path}"
+            logger.error("render.source_missing", extra={"source_path": source_path})
+            await job_manager.update_progress(job_id, status=JobStatus.FAILED, error=error_msg)
+            async with async_session_factory() as s2:
+                c2 = await s2.get(Clip, clip_id)
+                if c2:
+                    c2.status = "failed"
+                    c2.error = error_msg
+                    await s2.commit()
+            return
 
     async def progress(pct: int, msg: str) -> None:
         await job_manager.update_progress(job_id, status="RENDERING", progress=pct, message=msg)
@@ -171,7 +197,7 @@ async def _handle_render_clip(job, job_id: str) -> None:
     result = render_clip(
         project_id=project_id,
         clip_id=clip.id,
-        source_path=Path(source_path),
+        source_path=source_path_obj,
         start=start,
         end=end,
         width=int(settings_clip.get("width", 1080)),

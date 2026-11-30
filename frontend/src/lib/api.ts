@@ -124,6 +124,11 @@ export const api = {
   listJobs: (project_id?: string) =>
     request<Job[]>(`/jobs${project_id ? `?project_id=${project_id}` : ""}`),
   cancelJob: (id: string) => request(`/jobs/${id}/cancel`, { method: "POST" }),
+  saveWordTranscript: (projectId: string, words: any[]) =>
+    request<{ ok: boolean; saved: number; path: string }>(
+      `/projects/${projectId}/transcripts/words`,
+      { method: "POST", body: JSON.stringify(words) }
+    ),
   providers: () => request<any>("/settings/providers"),
   usage: () => request<any[]>("/settings/usage"),
 };

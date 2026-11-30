@@ -90,3 +90,25 @@ async def get_project(project_id: str):
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
     return ProjectOut.model_validate(project)
+
+
+@router.post("/projects/{project_id}/transcripts/words")
+async def save_word_transcript(project_id: str, words: list[dict]):
+    """Save edited word-level transcript for a project."""
+    import json
+    from pathlib import Path
+    
+    async with async_session_factory() as session:
+        project = await session.get(Project, project_id)
+        if not project:
+            raise HTTPException(status_code=404, detail="Project not found")
+    
+    # Save to data/projects/{project_id}/transcripts/words_edited.json
+    dirs = ensure_project_dirs(project_id)
+    transcript_file = dirs["transcripts"] / "words_edited.json"
+    transcript_file.parent.mkdir(parents=True, exist_ok=True)
+    
+    with transcript_file.open("w", encoding="utf-8") as f:
+        json.dump({"words": words}, f, indent=2, ensure_ascii=False)
+    
+    return {"ok": True, "saved": len(words), "path": str(transcript_file)}

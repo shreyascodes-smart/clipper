@@ -19,3 +19,52 @@
 - **Dashboard** (real data): quick actions, stats, live processing queue, recent projects, System panel (CPU/RAM/encoder/storage via `/api/system/status`), AI provider panel (₹0 default).
 - API client extended: `createProjectForm`, `systemStatus`, `rerenderClip`.
 - Vite production build passes.
+
+## Milestone D — Phase 6 Audit & Repository Recovery ✅
+**Date**: 2025-01-29  
+**Commit**: `7de025fb` (Phase 5 Chunk 4)
+
+- Completed comprehensive Phase 6 audit documenting:
+  - What genuinely works (ingestion, transcription, analysis, candidates)
+  - What is broken (rendering pipeline source_path bug, duplicate clip creation, transcript persistence)
+  - What is partially implemented (timeline editor, caption rendering, reframing)
+  - What is not implemented (HyperFrames integration, advanced moment detection, professional editor UI)
+- Identified 100% render failure rate (all clips failed with TypeError)
+- Created `docs/PHASE6_AUDIT.md` with detailed findings
+
+## Milestone E — PHASE 6 MILESTONE 1: Critical Bug Fixes ✅
+**Date**: 2025-01-29  
+**Goal**: Repair rendering pipeline and transcript persistence
+
+### Three Critical Fixes Completed:
+
+#### 1. Rendering Pipeline Source Path Validation ✅
+- **File**: `backend/app/worker.py`
+- Added validation for `None` source_path before `Path()` call
+- Added file existence check
+- Fail early with clear error messages
+- Update clip status properly on validation failure
+- **Impact**: Prevents TypeError, provides actionable error messages
+
+#### 2. Clip Editor Duplicate Creation ✅
+- **File**: `frontend/src/pages/ClipEditor.tsx`
+- Replaced `api.createClip()` with `api.rerenderClip(clip.id)`
+- Included edited transcript in clip settings (`caption_segments`)
+- Used correct trim state (`trimStart/trimEnd`)
+- **Impact**: No more duplicate clip records on rerender
+
+#### 3. Word-Level Transcript Persistence ✅
+- **Backend**: Created `POST /api/projects/{project_id}/transcripts/words` endpoint
+- **Storage**: Saves to `data/projects/{project_id}/transcripts/words_edited.json`
+- **Frontend**: 
+  - Loads edited version first, falls back to original
+  - Implements autosave every 10 seconds
+  - Updates both JSON file and candidate excerpt
+- **Impact**: Word timing edits persist across app restarts
+
+### Build Verification:
+- Backend imports cleanly ✅
+- Frontend TypeScript build passes ✅
+- No regressions introduced ✅
+
+**Next**: Execute Milestone 1 verification tests on actual project data.

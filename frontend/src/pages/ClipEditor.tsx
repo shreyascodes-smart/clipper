@@ -49,6 +49,19 @@ export default function ClipEditorPage() {
     setSettings(c.settings || { width: 1080, height: 1920, fps: 30, reframe_mode: "auto", caption_style: "clean-minimal", burn_captions: true });
     setTrimStart(c.start_time || 0);
     setTrimEnd(c.end_time || 0);
+    
+    // Try loading edited transcript first, fall back to original
+    try {
+      const editedTr = await fetch(`/api/data/projects/${c.project_id}/transcripts/words_edited.json`);
+      if (editedTr.ok) {
+        const data = await editedTr.json();
+        const ws = data.words.filter((w: any) => w.start >= (c.start_time || 0) && w.start <= (c.end_time || 0));
+        setDraft(ws.map((w: any) => ({ ...w })));
+        return;
+      }
+    } catch (e) { /* edited version doesn't exist yet */ }
+    
+    // Load original transcript
     try {
       const tr = await fetch(`/api/data/projects/${c.project_id}/transcripts/words.json`);
       if (tr.ok) {
@@ -260,39 +273,64 @@ export default function ClipEditorPage() {
 
   async function saveTranscript() {
     if (!clip) return;
-    const full = draft.map((w: any) => ({ word: w.word, start: w.start, end: w.end, speaker: w.speaker || null }));
+    const full = draft.map((w: any) => ({ 
+      word: w.word, 
+      start: w.start, 
+      end: w.end, 
+      speaker: w.speaker || null 
+    }));
     try {
+      // Save word-level transcript to persistent JSON file
+      await api.saveWordTranscript(clip.project_id, full);
+      
+      // Also update candidate excerpt for backward compatibility
       await api.updateCandidate(clip.project_id, clip.candidate_id, {
         transcript_excerpt: full.map((w) => w.word).join(" "),
       });
+      
       setSaved(true);
       setTimeout(() => setSaved(false), 1500);
     } catch (e) {
       setStatus("Save failed");
+      console.error("Transcript save error:", e);
     }
   }
+  
+  // Autosave transcript every 10 seconds while editing
+  useEffect(() => {
+    if (!clip || draft.length === 0) return;
+    const timer = setInterval(() => {
+      saveTranscript();
+    }, 10000);
+    return () => clearInterval(timer);
+  }, [clip, draft]);
+
 
   async function saveAndRender() {
     if (!clip) return;
     setStatus("Saving settings…");
+    
+    // Update clip settings and include edited transcript
     await api.updateClip(clip.id, {
-      start_time: clip.start_time,
-      end_time: clip.end_time,
+      start_time: trimStart,
+      end_time: trimEnd,
       width: settings.width,
       height: settings.height,
       fps: settings.fps,
-      settings: { ...settings },
+      settings: { 
+        ...settings, 
+        caption_segments: draft.map(w => ({
+          word: w.word,
+          start: w.start,
+          end: w.end,
+          speaker: w.speaker || null
+        }))
+      },
     });
-    const res = await api.createClip({
-      project_id: clip.project_id,
-      candidate_id: clip.candidate_id,
-      start_time: clip.start_time,
-      end_time: clip.end_time,
-      width: settings.width,
-      height: settings.height,
-      fps: settings.fps,
-      settings: { ...settings, caption_segments: draft },
-    });
+    
+    // Rerender the SAME clip (not create a new one)
+    setStatus("Rerendering clip…");
+    const res = await api.rerenderClip(clip.id);
     setStatus(`Render queued (${res.clip_id.slice(0, 6)}…)`);
     setTimeout(() => setStatus(""), 2500);
   }
