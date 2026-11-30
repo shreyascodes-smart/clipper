@@ -12,4 +12,10 @@
 - Worker persists live render progress onto the Clip row.
 - `render_clip` now honors `burn_captions` from clip settings.
 
-## Milestone C — Frontend Redesign (Phase 2) + Clip Editor (Phase 3) — in progress
+## Milestone C — Frontend Redesign (Phase 2) + Clip Editor (Phase 3) ✅
+- **Design system**: deep-charcoal layered surfaces, restrained violet accent, Inter/JetBrains Mono, refined hairline borders & scrollbars. New tokens in `index.css` + `tailwind.config.js`.
+- **App shell**: professional 248px sidebar (Workspace sections), top bar with search, processing indicator (live active-job badge), local-engine status. Full-screen editor route bypasses the shell.
+- **Shared UI kit** (`components/ui.tsx`): Card, CardHeader/Title/Body, Badge, Progress, Spinner, Empty, Field, Meter, cn().
+- **Dashboard** (real data): quick actions, stats, live processing queue, recent projects, System panel (CPU/RAM/encoder/storage via `/api/system/status`), AI provider panel (₹0 default).
+- API client extended: `createProjectForm`, `systemStatus`, `rerenderClip`.
+- Vite production build passes.
