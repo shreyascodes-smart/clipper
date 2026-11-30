@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import { useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
-import { ArrowLeft, Wand2 } from "lucide-react";
+import { ArrowLeft, Play, Pause, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
 
 const STYLES = [
   "clean-minimal", "cinematic", "modern-podcast", "bold-creator", "high-contrast",
@@ -23,6 +23,13 @@ export default function ClipEditorPage() {
   const [editingWord, setEditingWord] = useState<number | null>(null);
   const [status, setStatus] = useState<string>("");
   const [saved, setSaved] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [volume] = useState(1);
+  const [muted, setMuted] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const rafRef = useRef<number | null>(null);
+  const highlightIdx = useRef<number>(-1);
 
   useEffect(() => {
     load();
@@ -65,6 +72,75 @@ export default function ClipEditorPage() {
     const cs = Math.round((t % 1) * 100);
     return `${m}:${s.toString().padStart(2, "0")}.${cs.toString().padStart(2, "0")}`;
   }
+
+  /* ---------- video playback ---------- */
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (playing) v.play().catch(() => {});
+    else v.pause();
+    if (muted) { v.muted = true; v.volume = 1; }
+    else { v.muted = false; v.volume = volume; }
+    return () => { v.pause(); };
+  }, [playing, volume, muted]);
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    const onTime = () => { setCurrentTime(v.currentTime); };
+    v.addEventListener("timeupdate", onTime);
+    v.addEventListener("play", () => setPlaying(true));
+    v.addEventListener("pause", () => setPlaying(false));
+    return () => {
+      v.removeEventListener("timeupdate", onTime);
+      v.removeEventListener("play", () => setPlaying(true));
+      v.removeEventListener("pause", () => setPlaying(false));
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!playing || !videoRef.current) return;
+    rafRef.current = requestAnimationFrame(loop);
+    return () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); };
+    function loop() {
+      const v = videoRef.current;
+      if (!v) return;
+      // highlight the word currently under the playhead
+      const idx = draft.findIndex((w: any) => w.start <= v.currentTime && v.currentTime <= w.end);
+      if (idx !== highlightIdx.current) {
+        highlightIdx.current = idx;
+        // only re-render when the highlighted word actually changes
+      }
+      rafRef.current = requestAnimationFrame(loop);
+    }
+  }, [playing, draft]);
+
+  const togglePlay = useCallback(() => setPlaying((p) => !p), []);
+  const skip = useCallback((delta: number) => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.currentTime = Math.max(0, Math.min(v.duration || 0, v.currentTime + delta));
+  }, []);
+  const seek = useCallback((t: number) => {
+    const v = videoRef.current;
+    if (v) v.currentTime = t;
+  }, []);
+
+  /* keyboard shortcuts: space play/pause, left/right skip, j/l skip, mute m */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.code === "Space") { e.preventDefault(); togglePlay(); }
+      else if (e.code === "ArrowLeft") { e.preventDefault(); skip(-5); }
+      else if (e.code === "ArrowRight") { e.preventDefault(); skip(5); }
+      else if (e.code === "KeyJ") skip(-5);
+      else if (e.code === "KeyL") skip(5);
+      else if (e.code === "KeyM") { e.preventDefault(); setMuted((m) => !m); }
+      else if (e.code === "Digit0" || e.code === "Numpad0") { e.preventDefault(); seek(0); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [togglePlay, skip, seek]);
 
   async function saveTranscript() {
     if (!clip) return;
@@ -115,14 +191,55 @@ export default function ClipEditorPage() {
       {clip && (
         <div className="grid gap-4">
           <div className="col-span-2 panel p-4 relative">
-            <video
-              className="w-full h-72 object-cover bg-black rounded-xl"
-              src={`/api/data/projects/${clip.project_id}/clips/${clip.id}.mp4`}
-              controls
-              autoLoadMetadata
-            />
-            <div className="absolute top-2 right-2 flex gap-2">
-              <Button size="sm" onClick={() => (window as any).location.reload()}>Refresh</Button>
+            <div className="relative">
+              <video
+                ref={videoRef}
+                className="w-full h-72 object-cover bg-black rounded-xl"
+                src={`/api/data/projects/${clip.project_id}/clips/${clip.id}.mp4`}
+                controls
+              />
+              {/* timeline scrubber overlay */}
+              <div className="absolute bottom-0 left-0 right-0 h-2 bg-black/60">
+                <input
+                  type="range"
+                  min="0"
+                  max={clip ? (clip.end_time || clip.duration || 60) : 60}
+                  step="0.1"
+                  value={currentTime}
+                  onChange={(e) => seek(Number(e.target.value))}
+                  className="w-full h-1.5 accent-primary cursor-pointer -mt-0.5"
+                />
+              </div>
+              <div className="absolute inset-0 flex items-center justify-center gap-2 pointer-events-none">
+                {playing ? (
+                  <Pause className="w-10 h-10 text-white/90 drop-shadow" />
+                ) : (
+                  <Play className="w-10 h-10 text-white/90 drop-shadow" />
+                )}
+              </div>
+            </div>
+            <div className="mt-2 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs font-mono">
+                <span>{timeStr(currentTime)}</span> / <span className="text-muted-foreground">{timeStr(clip.end_time || 0)}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button size="sm" variant="outline" onClick={() => skip(-5)}>
+                  <SkipBack className="w-3 h-3" /> -5s
+                </Button>
+                <Button size="sm" onClick={togglePlay}>
+                  {playing ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}{playing ? " Pause" : " Play"}
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => skip(5)}>
+                  +5s <SkipForward className="w-3 h-3" />
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setMuted((m) => !m)}>
+                  {muted ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
+                </Button>
+                <Button size="sm" onClick={() => seek(0)}>
+                  <span className="text-xs font-mono">↺ 0:00</span>
+                </Button>
+                <Button size="sm" onClick={() => (window as any).location.reload()}>Refresh</Button>
+              </div>
             </div>
           </div>
 
@@ -137,7 +254,7 @@ export default function ClipEditorPage() {
               </div>
               <div className="h-64 overflow-y-auto grid gap-1">
                 {draft.map((w, i) => (
-                  <div key={i} className="flex items-center gap-2 border-b border-border pb-1 last:border-0">
+                  <div key={i} className={`flex items-center gap-2 border-b border-border pb-1 last:border-0 transition ${i === highlightIdx.current ? "bg-primary/20 border-primary/50" : ""}`}>
                     <span className="w-16 text-xs font-mono text-muted-foreground">{timeStr(w.start)}</span>
                     <input
                       value={editingWord === i ? (w.editText || w.word) : w.word}
@@ -152,10 +269,10 @@ export default function ClipEditorPage() {
                           setEditingWord(null);
                         }
                       }}
-                      className="flex-1 text-sm bg-background border border-input rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-primary"
+                      className={`flex-1 text-sm bg-background border border-input rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-primary ${i === highlightIdx.current ? "font-semibold text-primary" : ""}`}
                     />
                     <span className="w-16 text-xs font-mono text-muted-foreground">{timeStr(w.end)}</span>
-                    <Input value={w.speaker || ""} onChange={(e) => updateWord(i, "speaker", e.target.value)} placeholder="speaker" size="sm" />
+                    <Input value={w.speaker || ""} onChange={(e) => updateWord(i, "speaker", e.target.value)} placeholder="speaker" />
                   </div>
                 ))}
               </div>

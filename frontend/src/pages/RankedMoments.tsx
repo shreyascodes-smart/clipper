@@ -2,8 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api, Candidate } from "../lib/api";
 import { Button } from "../components/ui/button";
-import { ThumbsUp, ThumbsDown, Clock, Play, RefreshCw } from "lucide-react";
-import { cn } from "../components/ui/button";
+import { ThumbsDown, Clock, Play, RefreshCw } from "lucide-react";
 
 export default function RankedMomentsPage() {
   const { id } = useParams();

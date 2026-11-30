@@ -11,7 +11,6 @@ export default function AnalysisPage() {
   const [project, setProject] = useState<any>(null);
   const [jobs, setJobs] = useState<any[]>([]);
   const [transcript, setTranscript] = useState<any>(null);
-  const [activeStep, setActiveStep] = useState<JobStatus>("QUEUED");
   const analyzeJob = jobs.find((j) => j.type === "ANALYZE");
 
   useEffect(() => {
@@ -23,7 +22,6 @@ export default function AnalysisPage() {
         const js = await api.listJobs(id!);
         setJobs(js);
         const analyze = js.find((j) => j.type === "ANALYZE");
-        if (analyze) setActiveStep((analyze.status as any) || "QUEUED");
         if (p?.source_path && analyze?.status === "COMPLETED") {
           const tr = await fetch(`/api/data/projects/${id}/transcripts/words.json`);
           if (tr.ok) setTranscript(await tr.json());
