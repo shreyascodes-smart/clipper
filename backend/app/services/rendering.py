@@ -338,7 +338,7 @@ def render_clip(
     
     dirs = ensure_project_dirs(project_id)
     out_path = dirs["clips"] / f"{clip_id}.mp4"
-    tmp_path = dirs["tmp"] / f"{clip_id}.mp4.tmp"
+    tmp_path = dirs["tmp"] / f"{clip_id}_tmp.mp4"
     dur = max(0.1, end - start)
 
     def _cb(pct: int, msg: str) -> None:
