@@ -362,10 +362,18 @@ export default function ClipEditorPage() {
               <div className="font-semibold mb-3">Caption style</div>
               <div className="grid gap-2 grid-cols-3">
                 {STYLES.map((s) => (
-                  <Button key={s} size="sm" variant={settings.caption_style === s ? "default" : "outline"} onClick={() => setSettings({ ...settings, caption_style: s })}>
-                    {s}
-                  </Button>
+                  <Button key={s} size="sm" variant={settings.caption_style === s ? "default" : "outline"} onClick={() => setSettings({ ...settings, caption_style: s })}>{s}</Button>
                 ))}
+                {/* caption burn-in preview */}
+                <div className="mt-4 rounded-xl bg-black/80 p-4 relative overflow-hidden">
+                  <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1507679799987-c7377959362c?w=800')] bg-cover bg-center opacity-30"></div>
+                  <div className="relative z-10 flex items-end justify-center pb-6">
+                    <div className="text-center text-2xl font-bold tracking-tighter text-white drop-shadow-md" style={{ fontSize: 52, lineHeight: 1.2 }}>
+                      "This is a caption preview"
+                    </div>
+                  </div>
+                  <span className="absolute bottom-2 left-2 text-[10px] text-muted-foreground/70">Preview: {settings.caption_style}</span>
+                </div>
               </div>
             </div>
 
