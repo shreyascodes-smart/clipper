@@ -1,5 +1,6 @@
 {
   "dependencies": {
+    "gsap": "^3.15.1",
     "hyperframes": "^0.9.102",
     "rea-agents": "^6.10.1"
   }

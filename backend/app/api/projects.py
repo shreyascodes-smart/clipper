@@ -44,8 +44,17 @@ async def list_projects():
 async def create_project(
     name: str = Form(...),
     source_url: Optional[str] = Form(None),
+    count: int = Form(3, ge=1),
+    resolution: int = Form(1080),
+    aspect: str = Form("9:16"),
+    intro: bool = Form(False),
+    captions: bool = Form(True),
     file: Optional[UploadFile] = File(None),
 ):
+    if resolution not in (720,1080) or aspect not in ("9:16","16:9","1:1"):
+        raise HTTPException(400, "Unsupported resolution or aspect ratio")
+    if file and source_url:
+        raise HTTPException(400, "Use one source at a time")
     project_id = unique_id()
     # Sanitize YouTube URL immediately so clean copy is persisted
     if source_url:
@@ -58,9 +67,18 @@ async def create_project(
     if file:
         from app.services.ingestion import save_upload
         from app.services.storage import ensure_project_dirs
-        file_bytes = await file.read()
+        from pathlib import Path
         dirs = ensure_project_dirs(project_id)
-        saved_source_path = str(save_upload(file_bytes, file.filename, dirs["source"]))
+        suffix = Path(file.filename or "").suffix.lower()
+        if suffix not in {".mp4", ".mov", ".webm", ".mkv"}:
+            raise HTTPException(400, "Choose MP4, MOV, MKV or WebM")
+        target = dirs["source"] / ("source" + suffix)
+        with target.open("wb") as out:
+            while chunk := await file.read(1024 * 1024):
+                out.write(chunk)
+        saved_source_path = str(target)
+    elif not source_url:
+        raise HTTPException(400, "Choose a video or enter a YouTube URL")
 
     async with async_session_factory() as session:
         project = Project(
@@ -78,7 +96,8 @@ async def create_project(
     job_id = unique_id()
     await _jm.create(
         job_id, "INGEST", project_id=project_id,
-        result={"source_path": saved_source_path} if saved_source_path else None,
+        result={"source_path": saved_source_path, "options": {"count": count, "resolution": resolution,
+                "aspect": aspect, "captions": captions, "intro": intro}},
     )
     return {"id": project_id, "name": name, "status": "ingesting", "job_started": True, "job_id": job_id}
 

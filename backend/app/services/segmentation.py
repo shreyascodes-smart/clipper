@@ -65,7 +65,7 @@ def _expand_context(sentences: List[Dict[str, Any]], idx: int, min_dur: float, m
     if idx + 1 < len(sentences) and (sentences[idx + 1]["end"] - start) <= max_dur:
         end = sentences[idx + 1]["end"]
     if end - start < min_dur:
-        end = min(start + min_dur, sentences[-1]["end"])
+        end = next((s["end"] for s in sentences[idx:] if min_dur <= s["end"] - start <= max_dur), end)
     return start, end
 
 
@@ -179,7 +179,7 @@ def generate_candidates(
             "score": score,
             "title": sent["text"][:60],
             "hook": "",
-            "explanation": "",
+            "explanation": "Strongest signals: " + ", ".join(sorted(vars(factors), key=vars(factors).get, reverse=True)[:3]),
             "transcript_excerpt": sent["text"],
             "factor_scores": {
                 "hook": factors.hook, "emotion": factors.emotion, "curiosity": factors.curiosity,
@@ -195,7 +195,7 @@ def generate_candidates(
     for c in cands:
         overlap = False
         for s in selected:
-            if _overlaps(c, s) and _jaccard(c["transcript_excerpt"], s["transcript_excerpt"]) > 0.55:
+            if _overlaps(c, s) or _jaccard(c["transcript_excerpt"], s["transcript_excerpt"]) > 0.55:
                 overlap = True
                 break
         if not overlap:

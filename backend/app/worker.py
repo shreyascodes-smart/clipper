@@ -29,6 +29,16 @@ MAX_JOB_RETRIES = 3
 
 async def start_worker() -> None:
     global _worker_task
+    from sqlalchemy import update
+    from app.db.models import Job
+    async with async_session_factory() as session:
+        # Do not automatically restart old network downloads.
+        await session.execute(update(Job).where(Job.status == JobStatus.DOWNLOADING).values(
+            status=JobStatus.FAILED, error="Input interrupted. Retry to resume source ingestion."))
+        await session.execute(update(Job).where(Job.status.not_in([
+            JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.CANCELLED, JobStatus.QUEUED
+        ])).values(status=JobStatus.QUEUED, progress=0, message="Recovered after restart"))
+        await session.commit()
     _stop.clear()
     _worker_task = asyncio.create_task(_loop())
     logger.info("worker.started")
@@ -44,7 +54,7 @@ async def _loop() -> None:
     while not _stop.is_set():
         job = await _pop_queued()
         if job:
-            asyncio.create_task(_dispatch(job))
+            await _dispatch(job)
         else:
             await asyncio.sleep(1.5)
 
@@ -102,7 +112,7 @@ async def _handle_ingest(job, job_id: str) -> None:
         if not project:
             await job_manager.update_progress(job_id, status=JobStatus.FAILED, error="Project not found")
             return
-    await job_manager.update_progress(job_id, status="DOWNLOADING", progress=5, message="Downloading source")
+    await job_manager.update_progress(job_id, status="DOWNLOADING", progress=5, message="Checking upload" if params.get("source_path") else "Downloading source")
     loop = asyncio.get_event_loop()
     info = await loop.run_in_executor(None, _ingest_sync, project_id, params.get("source_path"), project.source_url)
     async with async_session_factory() as session:
@@ -114,8 +124,10 @@ async def _handle_ingest(job, job_id: str) -> None:
             project.source_height = info["height"]
             project.source_fps = info["fps"]
             project.status = "ingested"
-            project.manifest = info
+            project.manifest = {**info, "options": params.get("options", {})}
             await session.commit()
+            from app.api.analysis import start_analysis
+            await start_analysis(project_id)
             await job_manager.update_progress(job_id, status=JobStatus.COMPLETED, progress=100, message="Ingested")
         else:
             project.status = "failed"
@@ -130,8 +142,15 @@ def _ingest_sync(project_id: str, saved_source_path: Optional[str], source_url: 
         src = Path(saved_source_path)
         if not src.exists():
             return {"ok": False, "error": f"uploaded file missing: {saved_source_path}"}
-        info = probe(src)
-        return {"ok": True, "source_path": str(src), "duration": info["duration"], "width": info["width"],
+        try:
+            info = probe(src)
+        except Exception:
+            return {"ok": False, "error": "Cannot read this video. Check the file with a media player and upload again."}
+        if not info["width"] or not info["duration"]:
+            return {"ok": False, "error": "No playable video stream found"}
+        if not info["audio_codec"]:
+            return {"ok": False, "error": "Speech ranking requires audio. Choose a video with a spoken soundtrack."}
+        return {**info, "ok": True, "source_path": str(src), "duration": info["duration"], "width": info["width"],
                 "height": info["height"], "fps": info["fps"]}
     if source_url:
         import asyncio
@@ -197,7 +216,33 @@ async def _handle_render_clip(job, job_id: str) -> None:
                 c2.status = "rendering"
                 await s2.commit()
 
-    result = render_clip(
+    loop = asyncio.get_running_loop()
+    def report(pct, message):
+        asyncio.run_coroutine_threadsafe(progress(pct, message), loop).result()
+
+    segments = settings_clip.get("caption_segments")
+    folder = Path(settings.DATA_DIR) / "projects" / project_id / "transcripts"
+    edited = folder / "words_edited.json"
+    transcript = edited if edited.exists() else folder / "words.json"
+    if "edited_words" in settings_clip:
+        segments = [{"start": w["start"], "end": w["end"], "words": [w]}
+                    for w in settings_clip["edited_words"] if w["end"] > start and w["start"] < end]
+    elif transcript.exists() and (edited.exists() or not segments):
+        words = [w for w in json.loads(transcript.read_text(encoding="utf8"))["words"]
+                 if w["end"] > start and w["start"] < end]
+        segments = [{"start": w["start"], "end": w["end"], "words": [w]} for w in words]
+
+    if segments:
+        def stamp(seconds):
+            ms = round(max(0, seconds - start) * 1000)
+            return f"{ms//3600000:02}:{ms//60000%60:02}:{ms//1000%60:02},{ms%1000:03}"
+        lines = []
+        for seg in segments:
+            text = " ".join(w["word"].strip() for w in seg["words"])
+            lines.append(f"{len(lines)+1}\n{stamp(seg['start'])} --> {stamp(min(end,seg['end']))}\n{text}\n")
+        (folder.parent / "clips" / f"{clip.id}.srt").write_text("\n".join(lines), encoding="utf8")
+
+    result = await asyncio.to_thread(render_clip,
         project_id=project_id,
         clip_id=clip.id,
         source_path=source_path_obj,
@@ -207,12 +252,13 @@ async def _handle_render_clip(job, job_id: str) -> None:
         height=clip.height,
         fps=clip.fps,
         reframe_mode=settings_clip.get("reframe_mode", "auto"),
-        caption_segments=settings_clip.get("caption_segments"),
+        caption_segments=segments,
         caption_style=settings_clip.get("caption_style", "clean-minimal"),
         crop_x=settings_clip.get("crop_x"),
         crop_y=settings_clip.get("crop_y"),
         burn_captions=settings_clip.get("burn_captions", True),
-        progress_cb=progress,
+        intro=settings_clip.get("intro", False),
+        progress_cb=report,
     )
     async with async_session_factory() as session:
         clip = await session.get(Clip, clip.id)

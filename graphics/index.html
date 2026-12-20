@@ -1,0 +1,12 @@
+<!doctype html>
+<html><head><style>
+body{margin:0;background:#00ff00}
+#title{position:absolute;left:48px;top:64px;background:#121724;color:white;font:bold 36px Arial;padding:18px 30px;border-left:10px solid #ff9555}
+</style><script src="gsap.min.js"></script></head>
+<body><main data-composition-id="intro" data-start="0" data-duration="2" data-width="720" data-height="1280" data-fps="30">
+<div id="title">IN FOCUS</div></main>
+<script>
+const tl=gsap.timeline({paused:true});
+tl.from("#title",{x:-370,duration:0.45,ease:"power3.out"}).to("#title",{x:-370,duration:0.35,ease:"power2.in"},1.65);
+window.__timelines={intro:tl};
+</script></body></html>

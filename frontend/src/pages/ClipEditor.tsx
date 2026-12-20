@@ -50,6 +50,10 @@ export default function ClipEditorPage() {
     setTrimStart(c.start_time || 0);
     setTrimEnd(c.end_time || 0);
     
+    if (c.settings?.edited_words) {
+      setDraft(c.settings.edited_words);
+      return;
+    }
     // Try loading edited transcript first, fall back to original
     try {
       const editedTr = await fetch(`/api/data/projects/${c.project_id}/transcripts/words_edited.json`);
@@ -281,7 +285,9 @@ export default function ClipEditorPage() {
     }));
     try {
       // Save word-level transcript to persistent JSON file
-      await api.saveWordTranscript(clip.project_id, full);
+      const nextSettings = {...settings, edited_words: full};
+      await api.updateClip(clip.id, {settings: nextSettings});
+      setSettings(nextSettings);
       
       // Also update candidate excerpt for backward compatibility
       await api.updateCandidate(clip.project_id, clip.candidate_id, {

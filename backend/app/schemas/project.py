@@ -9,6 +9,7 @@ class ProjectCreate(BaseModel):
 
 
 class ProjectOut(BaseModel):
+    manifest: Optional[dict] = None
     id: str
     name: str
     source_url: Optional[str]

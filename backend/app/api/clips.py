@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.core.config import get_settings
-from app.db.models import Clip, Candidate, JobStatus, Project
+from app.db.models import Clip, Candidate, Job, JobStatus, Project
 from app.db.session import async_session_factory
 from app.services.jobs import job_manager
 
@@ -46,6 +46,8 @@ class ClipOut(BaseModel):
 
 
 class BatchCreate(BaseModel):
+    intro: bool = False
+    captions: bool = True
     project_id: str
     candidate_ids: List[str]
     width: int = 1080
@@ -90,7 +92,11 @@ async def create_clips_batch(payload: BatchCreate):
         if not project:
             raise HTTPException(status_code=404, detail="Project not found")
         created = []
-        for cand_id in payload.candidate_ids:
+        for cand_id in dict.fromkeys(payload.candidate_ids):
+            if await session.scalar(select(Clip.id).where(Clip.candidate_id == cand_id,
+                    Clip.project_id == payload.project_id, Clip.width == payload.width,
+                    Clip.height == payload.height, Clip.status != "failed")):
+                continue
             cand = await session.get(Candidate, cand_id)
             if not cand or cand.project_id != payload.project_id:
                 continue
@@ -105,19 +111,16 @@ async def create_clips_batch(payload: BatchCreate):
                 height=payload.height,
                 fps=payload.fps,
                 status="pending",
+                settings={"burn_captions": payload.captions, "intro": payload.intro},
             )
             session.add(clip)
             await session.flush()
+            session.add(Job(id=uuid.uuid4().hex, type="RENDER_CLIP", project_id=payload.project_id,
+                status=JobStatus.QUEUED, progress=0, total=100,
+                result={"clip_id": clip.id, "project_id": payload.project_id}))
             created.append({"clip_id": clip.id, "candidate_id": cand_id, "start": clip.start_time, "end": clip.end_time})
         await session.commit()
 
-    # Create render jobs after clips are committed (avoids SQLite lock contention)
-    for c in created:
-        job_id = uuid.uuid4().hex
-        await job_manager.create(
-            job_id, "RENDER_CLIP", project_id=payload.project_id, total=100,
-            result={"clip_id": c["clip_id"], "project_id": payload.project_id},
-        )
     return {"created": created, "count": len(created)}
 
 
@@ -175,3 +178,33 @@ async def rerender_clip(clip_id: str):
         result={"clip_id": clip_id, "project_id": project_id},
     )
     return {"clip_id": clip_id, "job_id": job_id, "status": "QUEUED"}
+
+
+@router.get("/projects/{project_id}/downloads")
+async def download_all(project_id: str):
+    import asyncio
+    import tempfile
+    import zipfile
+    from pathlib import Path
+    from fastapi.responses import FileResponse
+    from starlette.background import BackgroundTask
+
+    async with async_session_factory() as session:
+        paths = list(await session.scalars(select(Clip.output_path).where(
+            Clip.project_id == project_id, Clip.status == "rendered")))
+    if not paths:
+        raise HTTPException(404, "No completed clips yet")
+
+    def archive():
+        with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as tmp:
+            name = Path(tmp.name)
+        try:
+            with zipfile.ZipFile(name, "w") as z:
+                for path in paths:
+                    z.write(path, Path(path).name)
+            return name
+        except Exception:
+            name.unlink(missing_ok=True)
+            raise
+    name = await asyncio.to_thread(archive)
+    return FileResponse(name, filename="clips.zip", background=BackgroundTask(name.unlink))

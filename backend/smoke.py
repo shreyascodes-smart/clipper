@@ -1,0 +1,27 @@
+import os,tempfile,time,sys
+from pathlib import Path
+os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="Clip test "),WHISPER_DEVICE="cpu",WHISPER_COMPUTE_TYPE="int8",HF_HUB_OFFLINE="1")
+from fastapi.testclient import TestClient
+from app.main import app
+with TestClient(app) as c:
+    src=Path(sys.argv[1] if len(sys.argv)>1 else "../test-data/speech-test.mp4")
+    r=c.post("/api/projects",data={"name":"Smoke","resolution":"720","intro":"true"},files={"file":("speech sample.mp4",src.read_bytes())})
+    print("CHECK",r.text[:250],os.environ["DATA_DIR"])
+    pid=r.json()["id"]
+    last=None
+    for i in range(180):
+        time.sleep(1)
+        jobs=c.get("/api/jobs?project_id="+pid).json()
+        state=[(j["type"],j["status"],j["error"]) for j in jobs]
+        if state!=last: print("CHECK",str(state)[:500],flush=True)
+        last=state
+        if any(j["error"] for j in jobs):break
+        if len(jobs)>=3 and all(j["status"]=="COMPLETED" for j in jobs):break
+    clips=c.get("/api/clips?project_id="+pid).json()
+    assert clips and all(x["status"]=="rendered" for x in clips),last
+    assert c.get(f"/api/projects/{pid}/downloads").content.startswith(b"PK")
+    for clip in clips:
+        assert b"-->" in c.get(f"/api/data/projects/{pid}/clips/{clip['id']}.srt").content
+        download=c.get(f"/api/data/projects/{pid}/clips/{clip['id']}.mp4")
+        assert download.status_code==200 and download.content[4:8]==b"ftyp"
+        print("CHECK download",len(download.content))

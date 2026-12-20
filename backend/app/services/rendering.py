@@ -300,7 +300,7 @@ def caption_ass_path(segments: List[Dict[str, Any]], out_path: Path, style: str 
                 continue
             dur_cs = max(1, int(round((w_end - w_start) * 100)))
             word = str(w.get("word", "")).replace("{", "").replace("}", "").replace("\\", "")
-            body += f"{{\\k{dur_cs}}}{word} "
+            body += word + " " if len(words) == 1 else f"{{\\k{dur_cs}}}{word} "
         if not body.strip():
             continue
         lines.append(f"Dialogue: 0,{_fmt_ass_time(rel_start)},{_fmt_ass_time(rel_end)},Default,,0,0,0,,{body.strip()}\n")
@@ -312,7 +312,7 @@ def _esc_subtitles_path(p: Path) -> str:
     s = str(p).replace("\\", "/")
     # escape filter-graph special chars for subtitles= filename
     s = s.replace(":", "\\:").replace("'", "\\'").replace(",", "\\,")
-    return s
+    return chr(39) + s + chr(39)
 
 
 def render_clip(
@@ -330,6 +330,7 @@ def render_clip(
     crop_x: Optional[float] = None,
     crop_y: Optional[float] = None,
     burn_captions: bool = True,
+    intro: bool = False,
     progress_cb: Optional[Any] = None,
 ) -> RenderResult:
     """Render one vertical clip: dynamic reframe + optional caption burn-in + QC."""
@@ -364,6 +365,7 @@ def render_clip(
         # Detect encoder and GPU capabilities
         encoder, enc_opts, use_gpu_filters = choose_encoder()
         
+        use_gpu_filters = False
         vf = ""
         if mode in ("face", "dynamic"):
             positions = smooth_crop_path(face_positions(source_path, start, end))
@@ -388,8 +390,7 @@ def render_clip(
         ]
         
         # Add hardware decode if using NVENC for end-to-end GPU pipeline
-        if encoder == "h264_nvenc":
-            cmd.extend(["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"])
+
         
         cmd.extend([
             "-i", str(source_path),
@@ -422,7 +423,7 @@ def render_clip(
         if res.returncode != 0:
             error_msg = res.stderr.strip()[-1500:]
             # Try software fallback if GPU encoding failed
-            if encoder == "h264_nvenc" and ("cuda" in error_msg.lower() or "nvenc" in error_msg.lower()):
+            if encoder == "h264_nvenc":
                 logger.warning("render.gpu_fallback", extra={"clip_id": clip_id, "error": error_msg[:200]})
                 _cb(50, "GPU failed, retrying with software encoder")
                 
@@ -455,12 +456,25 @@ def render_clip(
             if res.returncode != 0:
                 return RenderResult(ok=False, error=res.stderr.strip()[-1500:])
 
+        if intro:
+            _cb(80, "Compositing animated title")
+            graphic = Path(__file__).resolve().parents[3] / "graphics" / "intro.mp4"
+            if not graphic.exists():
+                raise ValueError("Run Build-Title.ps1 first or disable the animated title.")
+            composed = tmp_path.with_suffix(".title.mp4")
+            subprocess.run([settings.FFMPEG_BIN, "-v", "error", "-y", "-i", str(tmp_path), "-i", str(graphic),
+                "-filter_complex", f"[1:v]scale={min(width,height)}:-2,colorkey=0x00ff00:0.25:0.10[g];[0:v][g]overlay=eof_action=pass[v]",
+                "-map", "[v]", "-map", "0:a", "-c:a", "copy", "-c:v", "libx264", "-preset", "veryfast",
+                "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(composed)], check=True)
+            os.replace(composed, tmp_path)
         _cb(90, "Verifying")
-        os.replace(tmp_path, out_path)
-        probe_info = probe(out_path)
+        probe_info = probe(tmp_path)
         if not _verify(probe_info, width, height, dur):
             return RenderResult(ok=False, output_path=str(out_path), probe=probe_info, error="quality check failed")
         
+        subprocess.run([settings.FFMPEG_BIN, "-v", "error", "-xerror", "-i", str(tmp_path),
+                        "-map", "0:v:0", "-map", "0:a:0", "-f", "null", "-"], check=True, capture_output=True)
+        os.replace(tmp_path, out_path)
         total_duration = time.time() - render_start
         speedup = dur / encode_duration if encode_duration > 0 else 0
         

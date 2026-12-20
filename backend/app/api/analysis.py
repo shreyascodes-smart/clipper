@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 
 from app.core.config import get_settings
-from app.db.models import Candidate, Project
+from app.db.models import Candidate, Project, Job, JobStatus
 from app.db.session import async_session_factory
 from app.schemas.candidate import CandidateOut, SegmentRequest
 from app.services.jobs import JobManager
@@ -19,6 +19,7 @@ from app.services.transcription import Transcriber
 
 router = APIRouter()
 settings = get_settings()
+analysis_lock = asyncio.Lock()
 job_manager = JobManager()
 transcriber = Transcriber()
 
@@ -32,8 +33,12 @@ async def start_analysis(project_id: str, req: Optional[SegmentRequest] = None):
     if not project.source_path:
         raise HTTPException(status_code=400, detail="Project source not ingested")
 
-    job_id = uuid.uuid4().hex
-    await job_manager.create(job_id, "ANALYZE", project_id=project_id, total=100)
+    async with analysis_lock:
+        for job in await job_manager.list_by_project(project_id):
+            if job.type == "ANALYZE" and job.status not in (JobStatus.FAILED, JobStatus.CANCELLED):
+                return {"job_id": job.id, "status": job.status}
+        job_id = uuid.uuid4().hex
+        await job_manager.create(job_id, "ANALYZE", project_id=project_id, total=100)
     # Single dispatch mechanism: the background worker picks up the QUEUED job.
     # (Do NOT also run run_analysis_pipeline via create_task — that was a competing processor.)
     return {"job_id": job_id, "status": "QUEUED"}
@@ -46,7 +51,14 @@ async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[Segm
         async with async_session_factory() as session:
             project = await session.get(Project, project_id)
         # Run heavy CPU work off the event loop so the API stays responsive
-        result = await loop.run_in_executor(None, transcriber.transcribe, Path(project.source_path), project_id)
+        try:
+            result = await asyncio.to_thread(transcriber.transcribe, Path(project.source_path), project_id)
+        except Exception:
+            if settings.WHISPER_DEVICE == "cpu":
+                raise
+            transcriber.unload()
+            await job_manager.update_progress(job_id, message="Retrying transcription on CPU")
+            result = await asyncio.to_thread(transcriber.transcribe, Path(project.source_path), project_id, device="cpu", compute_type="int8")
         await job_manager.update_progress(job_id, status="ANALYZING", progress=55, message="Detecting scenes")
         words = result["words"]
         scene_times: list = []
@@ -60,19 +72,32 @@ async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[Segm
         await job_manager.update_progress(job_id, status="RANKING", progress=75, message="Ranking candidate moments")
         cfg = (load_manifest(project_id) or {}).get("segmentation", {})
         weights = cfg.get("weights")
+        options = (project.manifest or {}).get("options", {})
+        count = options.get("count", 3)
         candidates = generate_candidates(
             words,
             scene_times=scene_times,
-            min_duration=(req.target_min_duration if req else 15.0),
+            min_duration=(req.target_min_duration if req else min(12.0, max(0.1, result["duration"] / 5))),
             max_duration=(req.target_max_duration if req else 60.0),
-            min_score=(req.min_score if req else 50.0),
-            max_candidates=(req.max_candidates if req else 10),
+            min_score=(req.min_score if req else 0.0),
+            max_candidates=(req.max_candidates if req else max(10, count)),
             weights=weights,
         )
         async with async_session_factory() as session:
+            if not candidates:
+                raise ValueError("No speech highlights found. Try a longer recording with clear speech.")
+            if (await session.get(Job, job_id)).status == JobStatus.CANCELLED:
+                return
+            ids = []
             for c in candidates:
+                existing = await session.scalar(select(Candidate).where(
+                    Candidate.project_id == project_id, Candidate.rank == c["rank"]))
+                if existing:
+                    ids.append(existing.id)
+                    continue
+                ids.append(uuid.uuid4().hex)
                 session.add(Candidate(
-                    id=uuid.uuid4().hex,
+                    id=ids[-1],
                     project_id=project_id,
                     start_time=c["start_time"],
                     end_time=c["end_time"],
@@ -91,6 +116,12 @@ async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[Segm
             project = await session.get(Project, project_id)
             project.status = "analyzed"
             await session.commit()
+        from app.api.clips import BatchCreate, create_clips_batch
+        short = options.get("resolution", 1080)
+        long = short * 16 // 9
+        width, height = {"9:16": (short,long), "16:9": (long,short), "1:1": (short,short)}[options.get("aspect","9:16")]
+        await create_clips_batch(BatchCreate(project_id=project_id, candidate_ids=ids[:count],
+            width=width, height=height, intro=options.get("intro",False), captions=options.get("captions", True)))
         await job_manager.update_progress(job_id, status="COMPLETED", progress=100, message="Analysis complete")
         transcriber.unload()
     except Exception as exc:  # noqa

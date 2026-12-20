@@ -82,6 +82,8 @@ class JobManager:
             job = await session.get(Job, job_id)
             if not job:
                 return None
+            if job.status == JobStatus.CANCELLED:
+                return job
             if status is not None:
                 job.status = status
             if progress is not None:

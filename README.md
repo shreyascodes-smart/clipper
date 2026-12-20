@@ -1,8 +1,8 @@
-# Clippers Tool — AI Video Clipping Platform
+# Clipper
 
-✅ **Production Ready** — Phase 6 Complete, All Critical Bugs Fixed & Verified
+Foundation in progress. See [Windows setup](SETUP_WINDOWS.md) and [verified progress](PROGRESS.md). Earlier completion claims below are historical and unverified.
 
-A production-quality, locally operated AI video clipping and editing platform that competes with OpusClip and Crayo AI. Paste a YouTube URL, get multiple professionally edited short-form videos automatically.
+## Legacy project notes
 
 ## Features
 

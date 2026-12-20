@@ -26,7 +26,7 @@ export default function NewProjectPage() {
     setError("");
     setLoading(true);
     try {
-      const fd = new FormData();
+      const fd = new FormData(e.currentTarget as HTMLFormElement);
       fd.append("name", name);
       if (url) fd.append("source_url", cleanYouTubeUrl(url));
       if (file) fd.append("file", file);
@@ -48,7 +48,7 @@ export default function NewProjectPage() {
         <h2 className="text-xl font-semibold">New Project</h2>
       </div>
       <p className="text-muted-foreground">Paste a YouTube URL or upload a video file (MP4, MOV, MKV, WebM).</p>
-      <form onSubmit={handleSubmit} className="space-y-4 panel p-6">
+      <form onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();setFile(e.dataTransfer.files[0]);setUrl("")}} onSubmit={handleSubmit} className="space-y-4 panel p-6">
         <Label>Project name</Label>
         <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Podcast interview — highlights" />
         <div className="space-y-2">
@@ -64,6 +64,14 @@ export default function NewProjectPage() {
             <span>Or upload a video file</span>
           </Label>
           <input type="file" accept="video/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-sm text-muted-foreground" />
+        </div>
+        <p>{file?.name || "Drop a video here"}</p>
+        <div className="grid grid-cols-2 gap-4">
+          <label><input type="checkbox" name="intro" value="true"/> IN FOCUS animated title</label>
+          <label>Clips <Input type="number" name="count" min="1" defaultValue="3" required /></label>
+          <label>Format <select className="block bg-secondary p-2" name="aspect"><option>9:16</option><option>16:9</option><option>1:1</option></select></label>
+          <label>Resolution <select className="block bg-secondary p-2" name="resolution"><option value="1080">1080p</option><option value="720">720p</option></select></label>
+          <label>Captions <select className="block bg-secondary p-2" name="captions"><option value="true">On</option><option value="false">Off</option></select></label>
         </div>
         {error && <div className="rounded bg-red-900/20 border border-red-500/30 p-3 text-red-400 text-sm">{error}</div>}
         <Button disabled={loading || !name || (!url && !file)} type="submit" className="w-full">

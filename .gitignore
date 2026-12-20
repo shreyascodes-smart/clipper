@@ -98,3 +98,6 @@ e2e_*.txt
 ._*
 .Spotlight-V100
 .Trashes
+
+graphics/gsap.min.js
+graphics/.hyperframes/

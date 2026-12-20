@@ -69,3 +69,17 @@ async def ws_job(websocket: WebSocket, job_id: str):
                     break
     except WebSocketDisconnect:
         pass
+
+
+@router.post("/jobs/{job_id}/retry")
+async def retry_job(job_id: str):
+    from sqlalchemy import update
+    from app.db.models import JobStatus
+    async with async_session_factory() as session:
+        result = await session.execute(update(Job).where(
+            Job.id == job_id, Job.status.in_([JobStatus.FAILED, JobStatus.CANCELLED])
+        ).values(status=JobStatus.QUEUED, error=None, progress=0, message="Retry queued"))
+        if not result.rowcount:
+            raise HTTPException(409, "Only failed or cancelled jobs can be retried")
+        await session.commit()
+    return {"job_id": job_id, "status": "QUEUED"}
