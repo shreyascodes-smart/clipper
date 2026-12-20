@@ -63,6 +63,7 @@ export interface Clip {
 }
 
 export interface Job {
+  result?: {clip_id?:string} | null;
   id: string;
   project_id?: string | null;
   type: string;

@@ -20,6 +20,8 @@ settings = get_settings()
 
 
 class JobManager:
+    cancelled = set()
+    active = set()
     def __init__(self) -> None:
         self._jobs: Dict[str, asyncio.Event] = {}
         self._lock = asyncio.Lock()
@@ -113,6 +115,8 @@ class JobManager:
             return False
         if job.status in (JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.CANCELLED):
             return False
+        if job_id in self.active:
+            self.cancelled.add(job_id)
         await self.update_progress(job_id, status=JobStatus.CANCELLED, message="Cancelled by user")
         return True
 

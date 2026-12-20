@@ -27,6 +27,7 @@ export default function NewProjectPage() {
     setLoading(true);
     try {
       const fd = new FormData(e.currentTarget as HTMLFormElement);
+      for (const key of ["language","model","duration"]) if (!fd.get(key)) fd.delete(key);
       fd.append("name", name);
       if (url) fd.append("source_url", cleanYouTubeUrl(url));
       if (file) fd.append("file", file);
@@ -68,6 +69,9 @@ export default function NewProjectPage() {
         <p>{file?.name || "Drop a video here"}</p>
         <div className="grid grid-cols-2 gap-4">
           <label><input type="checkbox" name="intro" value="true"/> IN FOCUS animated title</label>
+          <label>Target seconds (±20%) <Input type="number" name="duration" min="1" placeholder="Automatic"/></label>
+          <label>Speech <select className="block bg-secondary p-2" name="language"><option value="">Auto detect</option><option value="en">English</option><option value="hi">Hindi / Hinglish</option></select></label>
+          <label>Whisper model <select defaultValue={localStorage.getItem("clipper.model")||""} name="model" className="block bg-secondary p-2"><option value="">Default · small for Hindi</option>{["tiny","base","small","medium"].map(m=><option key={m}>{m}</option>)}</select></label>
           <label>Clips <Input type="number" name="count" min="1" defaultValue="3" required /></label>
           <label>Format <select className="block bg-secondary p-2" name="aspect"><option>9:16</option><option>16:9</option><option>1:1</option></select></label>
           <label>Resolution <select className="block bg-secondary p-2" name="resolution"><option value="1080">1080p</option><option value="720">720p</option></select></label>

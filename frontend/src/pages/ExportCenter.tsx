@@ -228,7 +228,7 @@ export default function ExportCenterPage() {
                       </td>
                       <td className="py-2">
                         {c.output_path ? (
-                          <a href={c.output_path} target="_blank" rel="noopener" className="flex items-center gap-1 text-primary underline underline-offset-4 text-sm">
+                          <a download href={"/api/data/projects/"+c.project_id+"/clips/"+c.id+".mp4"} className="flex items-center gap-1 text-primary underline underline-offset-4 text-sm">
                             <Download className="w-3 h-3" /> Download
                           </a>
                         ) : status === "failed" ? (

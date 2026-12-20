@@ -6,13 +6,14 @@ from pathlib import Path
 
 parser = argparse.ArgumentParser()
 parser.add_argument("text")
+parser.add_argument("--output", type=Path)
 parser.add_argument("--online", action="store_true")
 parser.add_argument("--voice")
 parser.add_argument("--rate", type=int, default=0)
 parser.add_argument("--pitch", type=int, default=0)
 parser.add_argument("--volume", type=int, default=100)
 args = parser.parse_args()
-output = Path(__file__).parent / "data" / (uuid.uuid4().hex + (".mp3" if args.online else ".wav"))
+output = args.output or Path(__file__).parent / "data" / (uuid.uuid4().hex + (".mp3" if args.online else ".wav"))
 output.parent.mkdir(exist_ok=True)
 if args.online:
     import edge_tts

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Routes, Route, NavLink, useLocation } from "react-router-dom";
 import {
   LayoutDashboard, Film, Layers, Settings as SettingsIcon, Upload, ShieldAlert,
-  Scissors, Search, Bell, Cpu,
+  Scissors, Search, Cpu,
 } from "lucide-react";
 import { api } from "./lib/api";
 import { Badge } from "./components/ui";
@@ -32,6 +32,7 @@ export default function App() {
   const [activeJobs, setActiveJobs] = useState(0);
 
   useEffect(() => {
+    let stopped=false;
     let t: any;
     const poll = async () => {
       try {
@@ -39,10 +40,10 @@ export default function App() {
         const active = jobs.filter((j) => !["COMPLETED", "FAILED", "CANCELLED"].includes(j.status));
         setActiveJobs(active.length);
       } catch { /* ignore */ }
-      t = setTimeout(poll, 4000);
+      if(!stopped)t = setTimeout(poll, 4000);
     };
     poll();
-    return () => clearTimeout(t);
+    return () => {stopped=true;clearTimeout(t)};
   }, []);
 
   if (isEditor) {
@@ -87,11 +88,11 @@ export default function App() {
         <header className="h-14 shrink-0 border-b border-[hsl(var(--border))] flex items-center gap-3 px-5 bg-[hsl(var(--surface)/0.6)]">
           <div className="relative flex-1 max-w-md">
             <Search className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 subtle" />
-            <input className="input pl-8" placeholder="Search projects, clips…" />
+            <form action="/library"><input name="q" className="input pl-8" aria-label="Search projects" placeholder="Search projects and press Enter" /></form>
           </div>
           <div className="ml-auto flex items-center gap-2">
             {activeJobs > 0 && <Badge tone="accent"><span className="w-1.5 h-1.5 rounded-full bg-[hsl(var(--primary))] animate-pulse" /> Processing {activeJobs}</Badge>}
-            <button className="btn btn-ghost h-8 w-8 p-0"><Bell className="w-4 h-4" /></button>
+
           </div>
         </header>
         <main className="flex-1 overflow-y-auto">

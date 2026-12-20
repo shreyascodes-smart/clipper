@@ -45,6 +45,7 @@ class ProviderBudget:
 
 class ProviderManager:
     def __init__(self) -> None:
+        self.last_call = {}
         self._providers: Dict[str, ProviderBudget] = {
             "deepseek": ProviderBudget(
                 provider="deepseek",
@@ -189,7 +190,14 @@ class ProviderManager:
         if reason:
             raise ProviderError(reason)
 
-        max_tokens = max_output_tokens or settings.PER_REQUEST_MAX_TOKENS
+        verified = {p.strip() for p in settings.FREE_TIER_MODELS.split(",") if p.strip()}
+        if not model or f"{provider}/{model}" not in verified:
+            raise ProviderError("No verified free-tier access configured for this model")
+        if settings.DAILY_REQUEST_LIMIT <= 0:
+            raise ProviderError("Set a positive daily request limit for optional cloud inference")
+        max_tokens = min(max_output_tokens or settings.PER_REQUEST_MAX_TOKENS, settings.PER_REQUEST_MAX_TOKENS)
+        if max_tokens <= 0:
+            raise ProviderError("Set a positive token limit")
         payload_text = json.dumps([provider, model, task, messages], sort_keys=True)
         key = self._key(provider, model, task, payload_text)
         cached = self._cache_get(key)
@@ -198,6 +206,10 @@ class ProviderManager:
             cached["cached"] = True
             return cached
 
+        now = time.monotonic()
+        if now - self.last_call.get(provider, -60) < 5:
+            raise ProviderError("Wait five seconds between uncached provider requests")
+        self.last_call[provider] = now
         if provider == "deepseek":
             result = await self._deepseek_chat(model, messages, max_tokens)
         elif provider == "nvidia":
@@ -224,7 +236,7 @@ class ProviderManager:
         async with httpx.AsyncClient(timeout=timeout) as client:
             res = await client.post(url, headers=headers, json=json_body)
         if res.status_code >= 400:
-            raise ProviderError(f"HTTP {res.status_code}: {res.text[:500]}")
+            raise ProviderError(f"Provider returned HTTP {res.status_code}")
         return res.json()
 
     async def _deepseek_chat(self, model: str, messages: list, max_tokens: int) -> Dict[str, Any]:
@@ -289,8 +301,8 @@ class ProviderManager:
             contents.append({"role": role, "parts": [{"text": m.get("content", "")}]})
         body = {"contents": contents, "generationConfig": {"maxOutputTokens": max_tokens, "temperature": 0.4}}
         data = await self._http_post(
-            f"{settings.GEMINI_BASE_URL}/models/{model or settings.GEMINI_MODEL}:generateContent?key={key}",
-            {"Content-Type": "application/json"},
+            f"{settings.GEMINI_BASE_URL}/models/{model or settings.GEMINI_MODEL}:generateContent",
+            {"Content-Type": "application/json", "x-goog-api-key": key},
             body,
         )
         text = ""

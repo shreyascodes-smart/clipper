@@ -81,13 +81,14 @@ class Transcriber:
         logger.info("whisper.load", extra={"model": model_name, "device": device, "compute_type": compute_type})
         
         # Optimize for RTX 4050: num_workers for parallel processing
-        num_workers = 2 if device == "cuda" else 1
+        num_workers = 1
         try:
             self._model = WhisperModel(
                 model_name, 
                 device=device, 
                 compute_type=compute_type,
                 num_workers=num_workers,
+                cpu_threads=6,
                 download_root=None,
                 local_files_only=False
             )
@@ -104,15 +105,28 @@ class Transcriber:
         model_name: str | None = None,
         device: str | None = None,
         compute_type: str | None = None,
+        progress=None,
+        language=None,
     ) -> Dict[str, Any]:
         dirs = ensure_project_dirs(project_id)
         model_name = model_name or settings.WHISPER_MODEL
         device = device or settings.WHISPER_DEVICE
         compute_type = compute_type or settings.WHISPER_COMPUTE_TYPE
 
+        cache = dirs["transcripts"] / "words.json"
+        stat = video_path.stat()
+        fingerprint = [2,stat.st_size,stat.st_mtime_ns,model_name,language]
+        if cache.exists():
+            cached = json.loads(cache.read_text(encoding="utf8"))
+            if cached.get("fingerprint") == fingerprint:
+                return cached
+        if progress:
+            progress(0, "Extracting mono audio")
         wav_path = dirs["audio"] / "mono_16k.wav"
         extract_audio(video_path, wav_path)
 
+        if progress:
+            progress(1, f"Loading Whisper {model_name} on {device}")
         self._load(model_name, device, compute_type)
 
         # Read WAV as numpy array to bypass av.open (PyAV metadata_errors incompatibility)
@@ -122,6 +136,10 @@ class Transcriber:
         start_time = datetime.utcnow()
         segments, info = self._model.transcribe(
             audio,
+            language=language,
+            initial_prompt="यह हिन्दी बातचीत है। अंग्रेज़ी के शब्द English में लिखें।" if language=="hi" else None,
+            no_repeat_ngram_size=4,
+            condition_on_previous_text=False,
             word_timestamps=True,
             vad_filter=True,
             vad_parameters=dict(min_silence_duration_ms=500),
@@ -129,12 +147,17 @@ class Transcriber:
             best_of=5,
             temperature=0.0,  # Deterministic output
         )
-        transcribe_duration = (datetime.utcnow() - start_time).total_seconds()
+
 
         words: List[Dict[str, Any]] = []
         segments_out: List[Dict[str, Any]] = []
         seg_index = 0
+        last = 0
         for seg in segments:
+            pct = int(100*seg.end/max(.1,info.duration))
+            if progress and pct > last:
+                progress(pct, f"Whisper {model_name} · {device} · {info.language} · {seg.end:.0f}/{info.duration:.0f}s")
+                last = pct
             seg_dict = {
                 "id": seg_index,
                 "start": round(seg.start, 3),
@@ -147,6 +170,7 @@ class Transcriber:
             }
             for w in seg.words or []:
                 word_dict = {
+                    "energy": round(float(np.std(audio[int(w.start*16000):max(int(w.start*16000)+1,int(w.end*16000))])) if w.start*16000<len(audio) else 0,4),
                     "word": w.word,
                     "start": round(w.start, 3),
                     "end": round(w.end, 3),
@@ -158,7 +182,9 @@ class Transcriber:
             segments_out.append(seg_dict)
             seg_index += 1
 
+        transcribe_duration = (datetime.utcnow() - start_time).total_seconds()
         result = {
+            "fingerprint": fingerprint,
             "language": info.language,
             "duration": round(info.duration, 3),
             "word_count": len(words),
@@ -171,8 +197,9 @@ class Transcriber:
         }
 
         out_path = dirs["transcripts"] / "words.json"
-        with out_path.open("w", encoding="utf-8") as f:
-            json.dump(result, f, indent=2, ensure_ascii=False)
+        tmp = out_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(result, ensure_ascii=False), encoding="utf8")
+        tmp.replace(out_path)
 
         # Also plain transcript for review
         plain = "\n".join(f"[{s['start']:>7.2f} - {s['end']:>7.2f}] {s['text']}" for s in segments_out)

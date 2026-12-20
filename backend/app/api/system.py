@@ -24,7 +24,7 @@ def _gpu_info() -> List[Dict[str, Any]]:
         if res.returncode == 0:
             for line in res.stdout.strip().splitlines():
                 parts = [p.strip() for p in line.split(",")]
-                if len(parts) >= 5:
+                if len(parts) >= 4:
                     gpus.append({
                         "name": parts[0],
                         "vram_total_mb": int(float(parts[1])),
@@ -38,13 +38,13 @@ def _gpu_info() -> List[Dict[str, Any]]:
 
 @router.get("/system/status")
 async def system_status() -> Dict[str, Any]:
-    import psutil, os
+    import psutil, os, asyncio
     from pathlib import Path
     from sqlalchemy import select, func
     from app.db.models import Job, Project, Clip
 
     cpu = psutil.cpu_count()
-    cpu_pct = psutil.cpu_percent(interval=0.2)
+    cpu_pct = await asyncio.to_thread(psutil.cpu_percent, interval=0.2)
     vm = psutil.virtual_memory()
     ram_total_gb = round(vm.total / (1024 ** 3), 1)
     ram_used_gb = round(vm.used / (1024 ** 3), 1)
@@ -87,7 +87,7 @@ async def system_status() -> Dict[str, Any]:
     return {
         "cpu": {"cores": cpu, "used_pct": cpu_pct},
         "ram": {"total_gb": ram_total_gb, "used_gb": ram_used_gb, "used_pct": ram_pct},
-        "gpu": _gpu_info(),
+        "gpu": await asyncio.to_thread(_gpu_info),
         "encoder": hw_encoder,
         "storage": {
             "data_dir": str(data_dir),

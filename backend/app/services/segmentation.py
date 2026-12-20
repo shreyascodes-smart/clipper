@@ -4,8 +4,9 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
 DEFAULT_WEIGHTS = {
-    "hook": 15,
-    "emotion": 15,
+    "energy": 6,
+    "hook": 12,
+    "emotion": 12,
     "curiosity": 12,
     "completeness": 15,
     "educational": 10,
@@ -31,11 +32,14 @@ def _sentences_from_words(words: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     sentences: List[Dict[str, Any]] = []
     cur: List[Dict[str, Any]] = []
     for w in words:
+        if cur and w["start"]-cur[-1]["end"] > .75:
+            sentences.append(_finalize(cur))
+            cur = []
         cur.append(w)
         text = w.get("word", "")
         cut = text.rstrip().endswith((".", "!", "?", "…"))
         gap = w.get("start", 0) - (cur[0].get("start", 0) if cur else 0)
-        if cut or gap > 4.0:
+        if cut or text.rstrip().endswith("।") or gap > 9.0:
             sentences.append(_finalize(cur))
             cur = []
     if cur:
@@ -44,7 +48,7 @@ def _sentences_from_words(words: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 def _finalize(words: List[Dict[str, Any]]) -> Dict[str, Any]:
-    text = " ".join(w.get("word", "") for w in words).strip()
+    text = " ".join(w.get("word", "").strip() for w in words).strip()
     return {
         "start": words[0].get("start", 0),
         "end": words[-1].get("end", 0),
@@ -58,19 +62,25 @@ def _expand_context(sentences: List[Dict[str, Any]], idx: int, min_dur: float, m
     """Grow a window around sentence idx to capture context (lead-in + payoff)."""
     start = sentences[idx]["start"]
     end = sentences[idx]["end"]
-    if idx > 0 and (end - sentences[idx - 1]["start"]) <= max_dur:
+    if idx > 0 and start-sentences[idx-1]["end"]<=2.5 and (end - sentences[idx - 1]["start"]) <= max_dur:
         prev_start = sentences[idx - 1]["start"]
         if end - prev_start <= max_dur:
             start = prev_start
-    if idx + 1 < len(sentences) and (sentences[idx + 1]["end"] - start) <= max_dur:
+    if idx + 1 < len(sentences) and sentences[idx+1]["start"]-end<=2.5 and (sentences[idx + 1]["end"] - start) <= max_dur:
         end = sentences[idx + 1]["end"]
-    if end - start < min_dur:
-        end = next((s["end"] for s in sentences[idx:] if min_dur <= s["end"] - start <= max_dur), end)
+    for following in range(idx+1, len(sentences)):
+        if end-start >= min_dur:
+            break
+        sentence = sentences[following]
+        if sentence["start"]-end>2.5 or sentence["end"]-start>max_dur:
+            break
+        end = sentence["end"]
     return start, end
 
 
 @dataclass
 class FactorScores:
+    energy: float = 0.0
     hook: float = 0.0
     emotion: float = 0.0
     curiosity: float = 0.0
@@ -112,6 +122,8 @@ def score_candidate(sentences: List[Dict[str, Any]], idx: int, start: float, end
     feats = _text_features(text)
     f = FactorScores()
 
+    sample = sentences[idx]["words"]
+    f.energy = min(1.0, sum(w.get("energy",0) for w in sample)/max(1,len(sample)) * 6)
     f.hook = 1.0 if feats["starts_question"] or feats["has_hook"] else 0.5 if feats["starts_capital"] else 0.2
     emo = int(feats["has_emotion"]) + int(feats["has_exclamation"])
     f.emotion = min(1.0, 0.4 * emo + feats["caps_ratio"])
@@ -167,7 +179,7 @@ def generate_candidates(
     for idx, sent in enumerate(sentences):
         start, end = _expand_context(sentences, idx, min_duration, max_duration)
         dur = end - start
-        if dur < min_duration:
+        if dur < min_duration or dur > max_duration:
             continue
         score, factors = score_candidate(sentences, idx, start, end, weights, scene_times)
         if score < min_score:
@@ -182,7 +194,7 @@ def generate_candidates(
             "explanation": "Strongest signals: " + ", ".join(sorted(vars(factors), key=vars(factors).get, reverse=True)[:3]),
             "transcript_excerpt": sent["text"],
             "factor_scores": {
-                "hook": factors.hook, "emotion": factors.emotion, "curiosity": factors.curiosity,
+                "energy": factors.energy, "hook": factors.hook, "emotion": factors.emotion, "curiosity": factors.curiosity,
                 "completeness": factors.completeness, "educational": factors.educational,
                 "payoff": factors.payoff, "engagement": factors.engagement,
                 "visual": factors.visual, "ending": factors.ending, "pacing": factors.pacing,

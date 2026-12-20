@@ -47,6 +47,7 @@ class Settings(BaseSettings):
     REQUESTS_PER_MINUTE: int = 0          # 0 = disabled
 
     # --- Cloud AI providers (opt-in, ₹0 default) ---
+    FREE_TIER_MODELS: str = ""  # exact provider/model pairs explicitly verified by owner
     CLOUD_AI_ENABLED: bool = False               # global kill switch
     DAILY_BUDGET_INR: float = 0.0
     MONTHLY_BUDGET_INR: float = 0.0

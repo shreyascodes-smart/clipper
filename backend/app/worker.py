@@ -54,7 +54,14 @@ async def _loop() -> None:
     while not _stop.is_set():
         job = await _pop_queued()
         if job:
-            await _dispatch(job)
+            try:
+                job_manager.active.add(job.id)
+                current = await job_manager.get(job.id)
+                if current and current.status == JobStatus.QUEUED:
+                    await _dispatch(current)
+            finally:
+                job_manager.active.discard(job.id)
+                job_manager.cancelled.discard(job.id)
         else:
             await asyncio.sleep(1.5)
 
@@ -114,10 +121,24 @@ async def _handle_ingest(job, job_id: str) -> None:
             return
     await job_manager.update_progress(job_id, status="DOWNLOADING", progress=5, message="Checking upload" if params.get("source_path") else "Downloading source")
     loop = asyncio.get_event_loop()
-    info = await loop.run_in_executor(None, _ingest_sync, project_id, params.get("source_path"), project.source_url)
+    def report(message):
+        if job_id in job_manager.cancelled:
+            raise InterruptedError("Download cancelled")
+        asyncio.run_coroutine_threadsafe(job_manager.update_progress(job_id,message=message),loop).result()
+    info = await loop.run_in_executor(None, _ingest_sync, project_id, params.get("source_path"), project.source_url, report)
+    if job_id in job_manager.cancelled:
+        return
     async with async_session_factory() as session:
         project = await session.get(Project, project_id)
         if info.get("ok"):
+            if job_id in job_manager.cancelled:
+                return
+            import subprocess
+            from app.services.storage import ensure_project_dirs
+            thumb = ensure_project_dirs(project_id)["thumbnails"] / "source.jpg"
+            image = await asyncio.to_thread(subprocess.run, [settings.FFMPEG_BIN, "-loglevel","error",
+                "-y","-i",info["source_path"],"-frames:v","1","-vf","scale=360:-2",str(thumb)], capture_output=True)
+            info["thumbnail"] = image.returncode == 0
             project.source_path = info["source_path"]
             project.source_duration = info["duration"]
             project.source_width = info["width"]
@@ -135,9 +156,9 @@ async def _handle_ingest(job, job_id: str) -> None:
             await job_manager.update_progress(job_id, status=JobStatus.FAILED, error=info.get("error", "ingestion failed"))
 
 
-def _ingest_sync(project_id: str, saved_source_path: Optional[str], source_url: Optional[str]) -> Dict[str, Any]:
+def _ingest_sync(project_id: str, saved_source_path: Optional[str], source_url: Optional[str], report=None) -> Dict[str, Any]:
     """Synchronous ingestion helper (runs in executor). Handles uploaded files and YouTube URLs."""
-    from app.services.ingestion import ingest_source_async_result, probe
+    from app.services.ingestion import download_youtube, probe
     if saved_source_path:
         src = Path(saved_source_path)
         if not src.exists():
@@ -153,12 +174,14 @@ def _ingest_sync(project_id: str, saved_source_path: Optional[str], source_url: 
         return {**info, "ok": True, "source_path": str(src), "duration": info["duration"], "width": info["width"],
                 "height": info["height"], "fps": info["fps"]}
     if source_url:
-        import asyncio
+        from app.services.storage import ensure_project_dirs
         clean = sanitize_youtube_url(source_url)
         if not is_youtube_url(clean):
             return {"ok": False, "error": "Only YouTube URLs are supported for URL ingestion"}
         try:
-            info = asyncio.run(ingest_source_async_result(project_id, clean))
+            if not settings.YTDLP_ENABLED:
+                return {"ok": False,"error": "YouTube ingestion is disabled in settings"}
+            info = download_youtube(clean,ensure_project_dirs(project_id)["source"],report)
             info["ok"] = True
             return info
         except Exception as exc:
@@ -209,7 +232,7 @@ async def _handle_render_clip(job, job_id: str) -> None:
             return
 
     async def progress(pct: int, msg: str) -> None:
-        await job_manager.update_progress(job_id, status="RENDERING", progress=pct, message=msg)
+        await job_manager.update_progress(job_id, status="RENDERING", progress=min(pct,99), message=msg)
         async with async_session_factory() as s2:
             c2 = await s2.get(Clip, clip_id)
             if c2:
@@ -221,6 +244,8 @@ async def _handle_render_clip(job, job_id: str) -> None:
         asyncio.run_coroutine_threadsafe(progress(pct, message), loop).result()
 
     segments = settings_clip.get("caption_segments")
+    if segments and "words" not in segments[0]:
+        segments = [dict(w, words=[w]) for w in segments]
     folder = Path(settings.DATA_DIR) / "projects" / project_id / "transcripts"
     edited = folder / "words_edited.json"
     transcript = edited if edited.exists() else folder / "words.json"
@@ -240,7 +265,7 @@ async def _handle_render_clip(job, job_id: str) -> None:
         for seg in segments:
             text = " ".join(w["word"].strip() for w in seg["words"])
             lines.append(f"{len(lines)+1}\n{stamp(seg['start'])} --> {stamp(min(end,seg['end']))}\n{text}\n")
-        (folder.parent / "clips" / f"{clip.id}.srt").write_text("\n".join(lines), encoding="utf8")
+        subtitles = "\n".join(lines)
 
     result = await asyncio.to_thread(render_clip,
         project_id=project_id,
@@ -258,11 +283,21 @@ async def _handle_render_clip(job, job_id: str) -> None:
         crop_y=settings_clip.get("crop_y"),
         burn_captions=settings_clip.get("burn_captions", True),
         intro=settings_clip.get("intro", False),
+        options=settings_clip,
+        cancelled=lambda: job_id in job_manager.cancelled,
         progress_cb=report,
     )
     async with async_session_factory() as session:
         clip = await session.get(Clip, clip.id)
+        if job_id in job_manager.cancelled:
+            clip.status = "cancelled"
+            await session.commit()
+            return
         if result.ok:
+            clip.error = None
+            if segments:
+                from app.services.storage import atomic_write_bytes
+                atomic_write_bytes(Path(result.output_path).with_suffix(".srt"),subtitles.encode("utf8"))
             clip.status = "rendered"
             clip.output_path = result.output_path
             await session.commit()

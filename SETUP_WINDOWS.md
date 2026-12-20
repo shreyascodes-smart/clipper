@@ -17,3 +17,15 @@ Adjust DATA_DIR in backend/.env for another machine. Create the directory before
 Local voice preview uses .venv\Scripts\python narrate.py "My narration". Add --online --voice en-US-AriaNeural --rate 5 --pitch 2 --volume 90 to send that text to Edge. Files go to data. Pitch applies to Edge only. No source audio is overwritten.
 
 For a focused test after building the title, run .venv\Scripts\python backend/smoke.py "C:\path to\speech.mp4" with a cached base model. It uses temporary storage and offline CPU inference.
+
+
+## Using Phase 1
+Open New Project, name it and drop a video or paste an authorized YouTube link. Target seconds uses a 20% tolerance so the ranker can keep sentence endings. Leave it blank for automatic selection. Short inputs may yield fewer clips. A silent input is rejected because the ranker needs speech. The original footage stays intact.
+
+Choose Hindi / Hinglish and the small multilingual model for mixed speech. The default base model favors speed. Review proper nouns, numbers and code switching manually. Automatic detection may choose the wrong script. The Settings page saves your preferred model for this browser.
+
+The analysis page polls actual stages. Its percentages are stage milestones, with measured elapsed audio during transcription. Stream download ETA appears when yt-dlp supplies one. The job log lists persisted job states. Clearing it hides completed entries locally. Cancelling an encode stops FFmpeg. Other stages stop at their next safe checkpoint. After restart, retry interrupted input explicitly. Other interrupted jobs requeue automatically.
+
+Use Edit clip to fix words or edit as text. Changing word count redistributes timing. Save or render before leaving the editor. Re-render to apply captions, blur, tracking and narration. Audio is mixed only when selected. Previewing Edge voices submits the typed script to the online service. Windows speech stays offline. Narration extending past the clip is trimmed.
+
+To run the offline acceptance checks with a short Hindi or Hinglish speech file, use .venv/Scripts/python backend/acceptance.py "D:/media/voice sample.webm". Cache the model first. Each run uses its own temporary directory.

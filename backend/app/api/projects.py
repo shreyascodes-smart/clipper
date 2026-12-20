@@ -44,6 +44,9 @@ async def list_projects():
 async def create_project(
     name: str = Form(...),
     source_url: Optional[str] = Form(None),
+    duration: Optional[float] = Form(None, gt=0),
+    language: Optional[str] = Form(None),
+    model: Optional[str] = Form(None),
     count: int = Form(3, ge=1),
     resolution: int = Form(1080),
     aspect: str = Form("9:16"),
@@ -51,6 +54,8 @@ async def create_project(
     captions: bool = Form(True),
     file: Optional[UploadFile] = File(None),
 ):
+    if language not in (None,"en","hi") or model not in (None,"tiny","base","small","medium"):
+        raise HTTPException(400, "Unsupported speech model or language")
     if resolution not in (720,1080) or aspect not in ("9:16","16:9","1:1"):
         raise HTTPException(400, "Unsupported resolution or aspect ratio")
     if file and source_url:
@@ -96,7 +101,7 @@ async def create_project(
     job_id = unique_id()
     await _jm.create(
         job_id, "INGEST", project_id=project_id,
-        result={"source_path": saved_source_path, "options": {"count": count, "resolution": resolution,
+        result={"source_path": saved_source_path, "options": {"duration": duration, "language": language, "model": model, "count": count, "resolution": resolution,
                 "aspect": aspect, "captions": captions, "intro": intro}},
     )
     return {"id": project_id, "name": name, "status": "ingesting", "job_started": True, "job_id": job_id}

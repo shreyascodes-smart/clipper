@@ -35,6 +35,14 @@ async def cancel_job(job_id: str):
     ok = await job_manager.cancel(job_id)
     if not ok:
         raise HTTPException(status_code=400, detail="Job cannot be cancelled")
+    job = await job_manager.get(job_id)
+    if job.type == "RENDER_CLIP":
+        from app.db.models import Clip
+        async with async_session_factory() as session:
+            clip = await session.get(Clip, job.result["clip_id"])
+            if clip:
+                clip.status = "cancelled"
+                await session.commit()
     return {"status": "cancelling"}
 
 
@@ -73,6 +81,8 @@ async def ws_job(websocket: WebSocket, job_id: str):
 
 @router.post("/jobs/{job_id}/retry")
 async def retry_job(job_id: str):
+    if job_id in job_manager.active:
+        raise HTTPException(409,"Worker is releasing resources. Retry after it finishes.")
     from sqlalchemy import update
     from app.db.models import JobStatus
     async with async_session_factory() as session:
@@ -82,4 +92,5 @@ async def retry_job(job_id: str):
         if not result.rowcount:
             raise HTTPException(409, "Only failed or cancelled jobs can be retried")
         await session.commit()
+    job_manager.cancelled.discard(job_id)
     return {"job_id": job_id, "status": "QUEUED"}

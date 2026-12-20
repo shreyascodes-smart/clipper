@@ -40,7 +40,7 @@ app = FastAPI(title="Clippers Tool", version="0.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["http://127.0.0.1:5173","http://localhost:5173"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -56,7 +56,10 @@ app.include_router(settings_router.router, prefix="/api")
 app.include_router(system.router, prefix="/api")
 
 # Serve project assets (clips, thumbnails, transcripts) for previews/downloads
-app.mount("/api/data", StaticFiles(directory=settings.DATA_DIR), name="data")
+from pathlib import Path
+assets = Path(settings.DATA_DIR) / "projects"
+assets.mkdir(parents=True, exist_ok=True)
+app.mount("/api/data/projects", StaticFiles(directory=assets), name="data")
 
 
 @app.get("/health")

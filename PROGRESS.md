@@ -1,5 +1,7 @@
 # Foundation progress
 
+See the latest validation below for the current status. Earlier entries record the original checkpoints.
+
 ## Phase 0
 Reproduced the completed-ingest stall at 0bf4f8e. See PROJECT_AUDIT.md and commit 8ffdaac.
 
@@ -15,3 +17,22 @@ Verified on the configured laptop
 - Four pre-existing DOWNLOADING rows were observed in the real database. Startup marks interrupted input jobs failed for explicit retry. Other interrupted stages are requeued. Recovery, retry, cancellation and duplicate suppression still need fault-injection tests. Active encoding cannot yet be interrupted reliably.
 
 Next verify the full browser workflow and caption correction round trip on authorized real speech. Only generated speech and the short fixture were used. No verified long-form interview, multilingual, multi-speaker, portrait, alternate format, silent, invalid or online ingestion matrix yet. Real face movement, precise caption alignment, GPU inference and ranking quality are unverified. See ROADMAP.md. Phase 1 is open.
+
+
+## Phase 1 validation · 20 December 2026
+
+The browser upload produced three distinct vertical MP4s from a 125-second real interview excerpt. The results screen showed metadata, thumbnail, transcription stage, three completed cards, editor links, subtitles, MP4 and ZIP downloads. FFprobe reported H.264/AAC at 1080 by 1920. Stream durations differed by at most 30 ms. A decoded frame at 0.22 seconds showed the word matching its SRT interval of 0.10 to 0.24 seconds. This spot check does not establish perfect alignment throughout.
+
+Additional evidence
+- A 10-minute MKV excerpt yielded 1,909 words and three downloaded exports. Source decoding emitted H.264 reference warnings. All completed outputs passed FFprobe and FFmpeg decoding.
+- A dual-voice portrait WebM exercised local speech recognition, caption correction, ASS and SRT output, blur, Windows narration preview and mixing, same-clip rerender and active cancellation. A seeded interrupted render recovered on worker restart. Repeated analysis returned the same job and a concurrent rerender was rejected.
+- Invalid MP4 and audio-free MOV failed with actionable messages. Retry was exercised on invalid input. A 480p YouTube download using separate video and audio streams produced a probed 6,779.854-second AV1/Opus file. Available formats and network speed depend on the source.
+- Whisper base on CPU and NVIDIA NVENC were exercised. The multilingual small model was cached and tested with Hindi and English. Hindi spelling and mixed-language recognition still require human correction. No GPU Whisper benchmark or forced GPU failure was performed.
+- The Vite build passed. Local speech needs no Internet. The optional Edge preview requires network access. No hosted LLM was used.
+
+The editor now reads and writes clip-specific words, supports text corrections, styling, timing, preview, and explicit audio mixing. The worker reports stage milestones and measured transcription position. Download progress is per stream. Browser settings persist the model choice. Old unstarted projects remain in the library. Use a new upload to exercise the new automatic chain.
+
+
+Final check on the installed system
+- backend/acceptance.py exited 0 using the offline small model and a two-voice Hindi/Hinglish WebM. It transcribed 57 words, with 41 in the selected clip. CPU inference took about 69 seconds for 25 seconds of audio under load. The model is more accurate on this fixture than base but slower.
+- The final frontend build passed. The backend health endpoint and Vite returned HTTP 200. No source footage, rendered clips, credentials, models or logs are included in the commit.

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useParams, useSearchParams, useNavigate } from "react-router-dom";
 import { api, Clip } from "../lib/api";
 import { Button } from "../components/ui/button";
@@ -15,56 +15,35 @@ export default function ClipGenerationPage() {
   const [clips, setClips] = useState<Clip[]>([]);
   const [cancelling, setCancelling] = useState<Set<string>>(new Set());
 
-  useEffect(() => {
-    if (!created && candidateIds.length) {
-      createClips();
-    }
-  }, [created, candidateIds, id]);
+  const submitted = useRef("");
+  const [error,setError]=useState("");
+  useEffect(()=>{
+    if (!id || !candsParam || submitted.current===id+candsParam) return;
+    submitted.current=id+candsParam;
+    api.batchClips({project_id:id,candidate_ids:candsParam.split(",").filter(Boolean)})
+      .then(()=>setCreated(true)).catch(e=>setError(String(e)));
+  },[id,candsParam]);
 
   useEffect(() => {
+    let stopped=false;
     let t: any;
     const load = async () => {
       const rows = await api.listClips(id!);
       setClips(rows);
       const jb = await api.listJobs(id!);
-      const renderJobs = jb.filter((j) => j.type === "RENDER_CLIP").sort((a, b) =>
-        (a.created_at || "").localeCompare(b.created_at || "")
-      );
-      // match each render job to its produced clip by creation order
-      const mapped = renderJobs.map((j, idx) => ({
-        clip_id: rows[idx]?.id || j.id,
+      const renderJobs = jb.filter(j=>j.type==="RENDER_CLIP"&&j.result?.clip_id);
+      const mapped = renderJobs.filter((j,i)=>renderJobs.findIndex(k=>k.result?.clip_id===j.result?.clip_id)===i).map(j=>({
+        clip_id: String(j.result?.clip_id),
         job_id: j.id,
         status: j.status,
         progress: j.progress,
       }));
       setJobs(mapped);
-      t = setTimeout(load, 2000);
+      if(!stopped)t = setTimeout(load, 2000);
     };
     load();
-    return () => clearTimeout(t);
+    return () => {stopped=true;clearTimeout(t)};
   }, [id]);
-
-  async function createClips() {
-    const clipIds: string[] = [];
-    for (const cid of candidateIds) {
-      const cands = await api.listCandidates(id!);
-      const c = cands.find((x) => x.id === cid);
-      if (!c) continue;
-      const res = await api.createClip({
-        project_id: id,
-        candidate_id: c.id,
-        start_time: c.start_time,
-        end_time: c.end_time,
-        width: 1080,
-        height: 1920,
-        fps: 30,
-      });
-      clipIds.push(res.clip_id);
-    }
-    // seed jobs so the progress list shows immediately
-    setJobs(clipIds.map((cid) => ({ clip_id: cid, job_id: "", status: "QUEUED", progress: 0 })));
-    setCreated(true);
-  }
 
   async function cancelJob(jobId: string) {
     setCancelling((s) => new Set([...s, jobId]));
@@ -88,11 +67,12 @@ export default function ClipGenerationPage() {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-semibold">Generate Clips</h2>
-          <p className="text-muted-foreground">Rendering {candidateIds.length} selected clip(s) simultaneously.</p>
+          <p className="text-muted-foreground">{candidateIds.length} selected · Renders run one at a time.</p>
         </div>
       </div>
 
-      {!created && candidateIds.length > 0 && (
+      {error && <p role="alert">{error}</p>}
+      {!error && !created && candidateIds.length > 0 && (
         <div className="rounded bg-blue-900/20 border border-blue-500/30 p-4 text-blue-400">
           Queuing renders for {candidateIds.length} clips…
         </div>

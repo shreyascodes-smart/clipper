@@ -14,19 +14,20 @@ export default function RankedMomentsPage() {
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
+    let stopped=false;
     let t: any;
     const load = async () => {
       const rows = await api.listCandidates(id!);
-      setCandidates(rows);
+      setCandidates(rows.filter(c=>!c.rejected));
       try {
         const p = await api.getProject(id!);
         setProject(p);
       } catch { /* project fetch may fail */ }
       setLoading(false);
-      t = setTimeout(load, 3000);
+      if(!stopped)t = setTimeout(load, 3000);
     };
     load();
-    return () => clearTimeout(t);
+    return () => {stopped=true;clearTimeout(t)};
   }, [id]);
 
   const toggle = (id: string) => {
@@ -77,7 +78,7 @@ export default function RankedMomentsPage() {
           <Button onClick={() => setSelectedIds(new Set(candidates.map((c) => c.id)))} disabled={loading} size="sm">Select all</Button>
           <Button onClick={() => setSelectedIds(new Set())} variant="outline" size="sm" disabled={loading}>Clear</Button>
           <Button onClick={() => window.location.reload()} variant="outline" size="sm" disabled={loading}>
-            Recalculate
+            Refresh
           </Button>
         </div>
       </div>
@@ -140,7 +141,7 @@ export default function RankedMomentsPage() {
       {/* candidate preview modal */}
       {preview && project?.source_path && (
         <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4">
-          <div className="bg-black rounded-xl border border-white/10 overflow-hidden w-full max-w-2xl">
+          <div className="relative z-10 bg-black rounded-xl border border-white/10 overflow-hidden w-full max-w-2xl">
             <div className="p-4 flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <span className="text-xs font-bold text-primary">#{preview.candidate.rank}</span>
@@ -155,7 +156,13 @@ export default function RankedMomentsPage() {
               <video
                 ref={videoRef}
                 className="w-full h-full object-cover"
-                src={`/api/data${project.source_path?.replace(/^\/api\/data/, '') || project.source_path || ''}`}
+                src={"/api/data/projects/"+id+"/source/"+encodeURIComponent(project.source_path.replaceAll("\\","/").split("/").pop()||"")}
+                onLoadedMetadata={e=>{e.currentTarget.currentTime=preview.candidate.start_time}}
+                onTimeUpdate={e=>{
+                  const v=e.currentTarget;
+                  if(v.currentTime>=preview.candidate.end_time)v.pause();
+                  setPreview({...preview,currentTime:v.currentTime,playing:!v.paused})
+                }}
                 controls
                 autoPlay
               />

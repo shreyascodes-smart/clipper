@@ -1,5 +1,13 @@
-# Phase 1 remains open
-1. Verify the browser journey and corrected caption timing on real interviews. Measure English, Hindi and mixed-language accuracy. Test long vertical and multi-speaker sources, corrupt media, silent input, alternate containers and authorized YouTube URLs.
-2. Test interruption, repeated submissions, active cancellation, retries and GPU fallback. Add robust queue controls, elapsed times, logs and output cleanup. Restrict static asset access.
-3. Improve sentence boundaries, speech energy, moving subjects, blurred framing, caption styling and custom duration. Connect optional narration preview and mixing to the editor. Review provider budgets before enabling external inference.
-4. Keep later editing phases deferred until all foundation acceptance checks pass.
+# Clipper roadmap
+
+## Phase 1 · Local clipping foundation
+See PROGRESS.md for the validation matrix and SETUP_WINDOWS.md for use. Keep the regression fixtures disposable and leave private footage out of Git. Preserve the single-worker configuration on this laptop.
+
+## Maintenance
+- Measure accuracy on additional natural Hindi and mixed-language conversations. Verify GPU transcription with compatible CUDA libraries before changing the local CPU setting.
+- Test additional long interviews and shot changes. Face tracking follows a prominent face and cannot identify who is speaking. Keep center and blur options available.
+- Keep hosted inference disabled unless the selected account has verified free-tier access with billing disabled.
+- Repeat crash recovery tests on actual power interruptions when practical. Current tests use persisted interrupted state.
+
+## Deferred work
+Phase 2 covers advanced editing, Phase 3 the timeline, Phase 4 conversational editing and Phase 5 content intelligence. None are part of the current implementation.

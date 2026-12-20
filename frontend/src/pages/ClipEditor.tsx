@@ -9,7 +9,7 @@ const STYLES = [
   "clean-minimal", "cinematic", "modern-podcast", "bold-creator", "high-contrast",
   "editorial", "documentary", "dynamic-word-pop", "minimal-white", "premium-motion",
 ];
-const MODES = ["auto", "center", "face", "custom", "split"];
+const MODES = ["auto", "center", "face", "custom", "dynamic", "blur"];
 
 export default function ClipEditorPage() {
   const { id } = useParams();
@@ -22,6 +22,20 @@ export default function ClipEditorPage() {
   const [history, setHistory] = useState<any[][]>([]);
   const [editingWord, setEditingWord] = useState<number | null>(null);
   const [status, setStatus] = useState<string>("");
+  const [voice,setVoice] = useState({online:false,voice:"",text:"",rate:0,volume:100,pitch:0});
+  const [sample,setSample] = useState("");
+  const [sentence,setSentence] = useState("");
+  const [speechStatus,setSpeechStatus] = useState("");
+  async function previewSpeech(){
+    setSpeechStatus("Generating…");
+    try {
+      const response=await fetch('/api/clips/'+id+'/narration',{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(voice)});
+      const result=await response.json();
+      if(!response.ok) throw Error(result.detail);
+      setSample(result.file);
+      setSpeechStatus("");
+    } catch(e){setSpeechStatus(String(e))}
+  }
   const [saved, setSaved] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -46,12 +60,13 @@ export default function ClipEditorPage() {
   async function load() {
     const c = await api.getClip(id!);
     setClip(c);
-    setSettings(c.settings || { width: 1080, height: 1920, fps: 30, reframe_mode: "auto", caption_style: "clean-minimal", burn_captions: true });
+    setSettings({width:c.width,height:c.height,fps:c.fps,caption_style:"clean-minimal",reframe_mode:"auto",...c.settings});
+    setSample(c.settings?.narration||"");
     setTrimStart(c.start_time || 0);
     setTrimEnd(c.end_time || 0);
     
     if (c.settings?.edited_words) {
-      setDraft(c.settings.edited_words);
+      setDraft(c.settings.edited_words.filter((w:any)=>w.end>c.start_time&&w.start<c.end_time));
       return;
     }
     // Try loading edited transcript first, fall back to original
@@ -109,26 +124,23 @@ export default function ClipEditorPage() {
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
-    if (playing) v.play().catch(() => {});
+    if (playing) v.play().catch(() => setPlaying(false));
     else v.pause();
     if (muted) { v.muted = true; v.volume = 1; }
     else { v.muted = false; v.volume = volume; }
-    return () => { v.pause(); };
-  }, [playing, volume, muted]);
+
+  }, [playing, volume, muted, clip]);
 
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
-    const onTime = () => { setCurrentTime(v.currentTime); };
-    v.addEventListener("timeupdate", onTime);
-    v.addEventListener("play", () => setPlaying(true));
-    v.addEventListener("pause", () => setPlaying(false));
-    return () => {
-      v.removeEventListener("timeupdate", onTime);
-      v.removeEventListener("play", () => setPlaying(true));
-      v.removeEventListener("pause", () => setPlaying(false));
-    };
-  }, []);
+    const onTime = () => setCurrentTime(v.currentTime);
+    const play=()=>setPlaying(true), pause=()=>setPlaying(false);
+    v.addEventListener("timeupdate",onTime);
+    v.addEventListener("play",play);
+    v.addEventListener("pause",pause);
+    return ()=>{v.removeEventListener("timeupdate",onTime);v.removeEventListener("play",play);v.removeEventListener("pause",pause)};
+  }, [clip]);
 
   useEffect(() => {
     if (!playing || !videoRef.current) return;
@@ -138,14 +150,14 @@ export default function ClipEditorPage() {
       const v = videoRef.current;
       if (!v) return;
       // highlight the word currently under the playhead
-      const idx = draft.findIndex((w: any) => w.start <= v.currentTime && v.currentTime <= w.end);
+      const idx = draft.findIndex((w: any) => w.start <= v.currentTime+trimStart && v.currentTime+trimStart <= w.end);
       if (idx !== highlightIdx.current) {
         highlightIdx.current = idx;
         // only re-render when the highlighted word actually changes
       }
       rafRef.current = requestAnimationFrame(loop);
     }
-  }, [playing, draft]);
+  }, [playing, draft,trimStart]);
 
   const togglePlay = useCallback(() => setPlaying((p) => !p), []);
   const skip = useCallback((delta: number) => {
@@ -167,7 +179,8 @@ export default function ClipEditorPage() {
 
   const handleTrimMove = useCallback((e: MouseEvent) => {
     if (!draggingTrim || !clip) return;
-    const target = e.currentTarget as HTMLElement;
+    const target = videoRef.current;
+    if (!target) return;
     const rect = target.getBoundingClientRect();
     const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
     const span = clip.end_time - clip.start_time;
@@ -182,18 +195,7 @@ export default function ClipEditorPage() {
   const handleTrimEnd = useCallback(async () => {
     if (!draggingTrim || !clip) return;
     setDraggingTrim(null);
-    // persist the new trim to the API
-    await api.updateClip(clip.id, {
-      start_time: trimStart,
-      end_time: trimEnd,
-      width: settings.width,
-      height: settings.height,
-      fps: settings.fps,
-      settings: { ...settings },
-    });
-    // also sync clip state so the UI reflects it
-    setClip((c: any) => ({ ...c, start_time: trimStart, end_time: trimEnd }));
-  }, [draggingTrim, clip, trimStart, trimEnd, settings]);
+  }, [draggingTrim, clip]);
 
   /* keyboard shortcuts: space play/pause, left/right skip, j/l skip, mute m */
   useEffect(() => {
@@ -290,7 +292,7 @@ export default function ClipEditorPage() {
       setSettings(nextSettings);
       
       // Also update candidate excerpt for backward compatibility
-      await api.updateCandidate(clip.project_id, clip.candidate_id, {
+      if(clip.candidate_id) await api.updateCandidate(clip.project_id, clip.candidate_id, {
         transcript_excerpt: full.map((w) => w.word).join(" "),
       });
       
@@ -302,16 +304,6 @@ export default function ClipEditorPage() {
     }
   }
   
-  // Autosave transcript every 10 seconds while editing
-  useEffect(() => {
-    if (!clip || draft.length === 0) return;
-    const timer = setInterval(() => {
-      saveTranscript();
-    }, 10000);
-    return () => clearInterval(timer);
-  }, [clip, draft]);
-
-
   async function saveAndRender() {
     if (!clip) return;
     setStatus("Saving settings…");
@@ -325,20 +317,14 @@ export default function ClipEditorPage() {
       fps: settings.fps,
       settings: { 
         ...settings, 
-        caption_segments: draft.map(w => ({
-          word: w.word,
-          start: w.start,
-          end: w.end,
-          speaker: w.speaker || null
-        }))
+        edited_words: draft,
       },
     });
     
     // Rerender the SAME clip (not create a new one)
     setStatus("Rerendering clip…");
-    const res = await api.rerenderClip(clip.id);
-    setStatus(`Render queued (${res.clip_id.slice(0, 6)}…)`);
-    setTimeout(() => setStatus(""), 2500);
+    await api.rerenderClip(clip.id);
+    window.location.assign("/projects/"+clip.project_id+"/analysis");
   }
 
   return (
@@ -354,7 +340,7 @@ export default function ClipEditorPage() {
             <div className="relative">
               <video
                 ref={videoRef}
-                className="w-full h-72 object-cover bg-black rounded-xl"
+                className="w-full h-72 object-contain bg-black rounded-xl"
                 src={`/api/data/projects/${clip.project_id}/clips/${clip.id}.mp4`}
                 controls
               />
@@ -364,34 +350,15 @@ export default function ClipEditorPage() {
                 <input
                   type="range"
                   min="0"
-                  max={clip ? (clip.end_time || clip.duration || 60) : 60}
+                  max={clip.duration}
                   step="0.1"
                   value={currentTime}
                   onChange={(e) => seek(Number(e.target.value))}
                   className="flex-1 h-1 accent-primary cursor-pointer -mt-1"
                 />
-                {/* trim start handle */}
-                <div
-                  className="w-2 h-6 bg-primary rounded border border-white shadow cursor-col-resize"
-                  style={{
-                    left: `max(0, min(100, ((trimStart || 0) / (clip ? (clip.end_time || clip.duration || 60) : 60))) * 100%)`,
-                  }}
-                  onMouseDown={(e) => handleTrimStart(e, "start")}
-                  onMouseMove={(e) => handleTrimMove(e as unknown as MouseEvent)}
-                  onMouseUp={handleTrimEnd}
-                  onMouseLeave={handleTrimEnd}
-                />
-                {/* trim end handle */}
-                <div
-                  className="w-2 h-6 bg-primary rounded border border-white shadow cursor-col-resize"
-                  style={{
-                    left: `max(0, min(100, ((trimEnd || 0) / (clip ? (clip.end_time || clip.duration || 60) : 60))) * 100%)`,
-                  }}
-                  onMouseDown={(e) => handleTrimStart(e, "end")}
-                  onMouseMove={(e) => handleTrimMove(e as unknown as MouseEvent)}
-                  onMouseUp={handleTrimEnd}
-                  onMouseLeave={handleTrimEnd}
-                />
+                {(["start","end"] as const).map(side=><button key={side} title={"Drag "+side} className="absolute w-2 h-6 bg-primary border border-white cursor-col-resize"
+                  style={{left:Math.min(99,100*((side==="start"?trimStart:trimEnd)-clip.start_time)/clip.duration)+"%"}}
+                  onMouseDown={e=>handleTrimStart(e,side)}/>)}
               </div>
               <div className="absolute inset-0 flex items-center justify-center gap-2 pointer-events-none">
                 {playing ? (
@@ -436,6 +403,20 @@ export default function ClipEditorPage() {
                   <Button size="sm" variant="outline" onClick={undo}>Undo</Button>
                 </div>
               </div>
+              <details className="mb-4"><summary className="cursor-pointer" onClick={()=>setSentence(draft.map(w=>w.word.trim()).join(" "))}>Edit as text</summary>
+                <textarea className="bg-secondary w-full p-3" rows={4} value={sentence} onChange={e=>setSentence(e.target.value)}/>
+                <Button disabled={!sentence.trim()||!draft.length} onClick={()=>{
+                  pushHistory();
+                  const tokens=sentence.trim().split(/\s+/);
+                  const edges=(i:number)=>{
+                    const position=i*draft.length/tokens.length;
+                    const current=draft[Math.floor(position)];
+                    return current?current.start+(current.end-current.start)*(position%1):draft[draft.length-1].end;
+                  };
+                  setDraft(tokens.map((word,i)=>tokens.length===draft.length?{...draft[i],word,editText:undefined}:{word,start:edges(i),end:edges(i+1)}));
+                }}>Apply text</Button>
+                <p className="text-xs">Changing word count redistributes timings. Review the word track before saving.</p>
+              </details>
               <div className="h-64 overflow-y-auto grid gap-1">
                 {draft.map((w, i) => (
                   <div key={i} className={`flex items-center gap-2 border-b border-border pb-1 last:border-0 transition ${i === highlightIdx.current ? "bg-primary/20 border-primary/50" : ""}`}>
@@ -542,15 +523,14 @@ export default function ClipEditorPage() {
                 {STYLES.map((s) => (
                   <Button key={s} size="sm" variant={settings.caption_style === s ? "default" : "outline"} onClick={() => setSettings({ ...settings, caption_style: s })}>{s}</Button>
                 ))}
+                <div className="col-span-3 grid grid-cols-2 gap-3">
+                  <label>Font <select className="bg-secondary" value={settings.font||"Inter"} onChange={e=>setSettings({...settings,font:e.target.value})}>{["Inter","Arial","Georgia","Verdana","Nirmala UI"].map(f=><option key={f}>{f}</option>)}</select></label>
+                  {Object.entries({size:[28,108,52],outline:[0,9,3],shadow:[0,8,1],marginv:[80,1520,140]}).map(([key,[min,max,v]])=><label key={key}>{key==="marginv"?"Bottom margin":key} <input type="range" min={min} max={max} value={settings[key]??v} onChange={e=>setSettings({...settings,[key]:Number(e.target.value)})}/> {settings[key]??v}</label>)}
+                  {["color","highlight"].map(key=><label key={key}>{key} <input type="color" value={settings[key]||(key==="color"?"#ffffff":"#ffcc33")} onChange={e=>setSettings({...settings,[key]:e.target.value})}/></label>)}
+                </div>
                 {/* caption burn-in preview */}
-                <div className="mt-4 rounded-xl bg-black/80 p-4 relative overflow-hidden">
-                  <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1507679799987-c7377959362c?w=800')] bg-cover bg-center opacity-30"></div>
-                  <div className="relative z-10 flex items-end justify-center pb-6">
-                    <div className="text-center text-2xl font-bold tracking-tighter text-white drop-shadow-md" style={{ fontSize: 52, lineHeight: 1.2 }}>
-                      "This is a caption preview"
-                    </div>
-                  </div>
-                  <span className="absolute bottom-2 left-2 text-[10px] text-muted-foreground/70">Preview: {settings.caption_style}</span>
+                <div className="col-span-3 bg-black rounded p-4 text-center" style={{fontFamily:settings.font||"Inter",color:settings.color||"white",fontSize:(settings.size||52)/2,textShadow:"0 2px "+(settings.shadow??1)+"px black"}}>
+                  {draft.filter(w=>w.end>=trimStart+currentTime).slice(0,3).map((w,i)=><span key={i} style={{color:i===0?settings.highlight:undefined}}>{w.word} </span>)}
                 </div>
               </div>
             </div>
@@ -591,13 +571,27 @@ export default function ClipEditorPage() {
             </div>
 
             <div className="col-span-2 panel p-4">
+              <div className="space-y-2 mb-5">
+                <h3>Narration</h3>
+                <textarea className="bg-secondary p-2 w-full" placeholder="Script or opening hook" value={voice.text} onChange={e=>setVoice({...voice,text:e.target.value})}/>
+                <select className="bg-secondary w-full" value={voice.online?voice.voice:"local"} onChange={e=>setVoice({...voice,online:e.target.value!=="local",voice:e.target.value==="local"?"":e.target.value})}>
+                  <option value="local">Windows · offline</option>
+                  {["en-US-AriaNeural","en-IN-NeerjaNeural","hi-IN-SwaraNeural","hi-IN-MadhurNeural"].map(v=><option key={v} value={v}>Edge · {v}</option>)}
+                </select>
+                {voice.online&&<p className="text-xs">Preview sends your script to Microsoft Edge speech.</p>}
+                {(["rate","volume","pitch"] as const).map(k=>k==="pitch"&&!voice.online?null:<label key={k} className="block">{k} <input type="range" min={k==="volume"?0:-50} max={k==="volume"?100:50} value={voice[k]} onChange={e=>setVoice({...voice,[k]:Number(e.target.value)})}/> {voice[k]}</label>)}
+                <Button disabled={!voice.text.trim()||speechStatus==="Generating…"} onClick={previewSpeech}>Generate preview</Button> {speechStatus}
+                {sample&&<><audio controls src={"/api/data/projects/"+clip.project_id+"/audio/"+sample}/>
+                <label><input type="checkbox" checked={settings.narration===sample} onChange={e=>setSettings({...settings,narration:e.target.checked?sample:null})}/> Mix with original audio</label>
+                <label className="block">Start offset (seconds)<Input type="number" min="0" max={clip.duration} value={settings.voiceOffset||0} onChange={e=>setSettings({...settings,voiceOffset:Number(e.target.value)})}/></label></>}
+              </div>
               <div className="font-semibold mb-3">Render</div>
               <div className="space-y-2">
                 <label className="flex items-center gap-2 text-sm cursor-pointer">
                   <input type="checkbox" checked={settings.burn_captions ?? true} onChange={(e) => setSettings({ ...settings, burn_captions: e.target.checked })} />
                   Burn captions into video
                 </label>
-                <Button className="w-full" onClick={saveAndRender}>
+                <Button className="w-full" onClick={()=>saveAndRender().catch(e=>setStatus(String(e)))}>
                   {status || "Render updated clip"}
                 </Button>
               </div>

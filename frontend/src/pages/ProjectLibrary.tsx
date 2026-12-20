@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 
 export default function ProjectLibraryPage() {
+  const query=new URLSearchParams(window.location.search).get("q")?.toLowerCase()||"";
   const [projects, setProjects] = useState<any[]>([]);
 
   useEffect(() => {
-    api.listProjects().then(setProjects);
+    api.listProjects().then(items=>setProjects(items.filter(p=>p.name.toLowerCase().includes(query))));
   }, []);
 
   return (
@@ -36,7 +37,7 @@ export default function ProjectLibraryPage() {
                 </td>
               </tr>
             ))}
-            {projects.length === 0 && <tr><td colSpan={5} className="py-4 text-muted-foreground text-center">No projects yet. Create one to begin.</td></tr>}
+            {projects.length === 0 && <tr><td colSpan={5} className="py-4 text-muted-foreground text-center">No matching projects.</td></tr>}
           </tbody>
         </table>
       </div>

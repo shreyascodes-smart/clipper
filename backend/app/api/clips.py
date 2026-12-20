@@ -87,7 +87,9 @@ async def create_clip(payload: ClipCreate):
 
 @router.post("/clips/batch")
 async def create_clips_batch(payload: BatchCreate):
+    from sqlalchemy import text
     async with async_session_factory() as session:
+        await session.execute(text("BEGIN IMMEDIATE"))
         project = await session.get(Project, payload.project_id)
         if not project:
             raise HTTPException(status_code=404, detail="Project not found")
@@ -150,6 +152,8 @@ async def update_clip(clip_id: str, payload: dict):
         clip = await session.get(Clip, clip_id)
         if not clip:
             raise HTTPException(status_code=404, detail="Clip not found")
+        if not 0 <= payload.get("start_time",clip.start_time) < payload.get("end_time",clip.end_time):
+            raise HTTPException(400, "End time must be after start time")
         for key in ("start_time", "end_time", "width", "height", "fps", "settings"):
             if key in payload:
                 setattr(clip, key, payload[key])
@@ -165,18 +169,21 @@ async def rerender_clip(clip_id: str):
     """Re-render an existing clip in place (no duplicate clip record)."""
     import uuid
     async with async_session_factory() as session:
+        from sqlalchemy import text
+        await session.execute(text("BEGIN IMMEDIATE"))
         clip = await session.get(Clip, clip_id)
         if not clip:
             raise HTTPException(status_code=404, detail="Clip not found")
         project_id = clip.project_id
+        if clip.status in ("pending","queued","rendering"):
+            raise HTTPException(409, "This clip already has a render in progress")
         clip.status = "queued"
         clip.error = None
+        job_id = uuid.uuid4().hex
+        session.add(Job(id=job_id,type="RENDER_CLIP",project_id=project_id,
+                        status=JobStatus.QUEUED,progress=0,total=100,
+                        result={"clip_id":clip.id,"project_id":project_id}))
         await session.commit()
-    job_id = uuid.uuid4().hex
-    await job_manager.create(
-        job_id, "RENDER_CLIP", project_id=project_id, total=100,
-        result={"clip_id": clip_id, "project_id": project_id},
-    )
     return {"clip_id": clip_id, "job_id": job_id, "status": "QUEUED"}
 
 
@@ -208,3 +215,40 @@ async def download_all(project_id: str):
             raise
     name = await asyncio.to_thread(archive)
     return FileResponse(name, filename="clips.zip", background=BackgroundTask(name.unlink))
+
+
+class Narration(BaseModel):
+    text: str
+    online: bool = False
+    voice: str = ""
+    rate: int = 0
+    pitch: int = 0
+    volume: int = 100
+
+
+@router.post("/clips/{clip_id}/narration")
+async def create_narration(clip_id: str, request: Narration):
+    import asyncio
+    import subprocess
+    import sys
+    from pathlib import Path
+    from app.services.storage import ensure_project_dirs
+
+    clip = await get_clip(clip_id)
+    if not request.text.strip() or not -50 <= request.rate <= 50 or not 0 <= request.volume <= 100:
+        raise HTTPException(400, "Enter narration and check rate and volume")
+    token = uuid.uuid4().hex + (".mp3" if request.online else ".wav")
+    dest = ensure_project_dirs(clip.project_id)["audio"] / token
+    args = [sys.executable, str(Path(__file__).resolve().parents[3]/"narrate.py"),
+            "--output", str(dest), "--rate", str(request.rate), "--volume", str(request.volume),
+            "--pitch", str(request.pitch), "--voice="+request.voice]
+    if request.online:
+        args.append("--online")
+    try:
+        result = await asyncio.to_thread(subprocess.run, args+["--",request.text],
+                                         capture_output=True, timeout=90)
+    except subprocess.TimeoutExpired:
+        raise HTTPException(504, "Speech timed out. Try a shorter script or local speech.")
+    if result.returncode or not dest.exists():
+        raise HTTPException(422, "Speech generation failed. Check the voice, or try Windows speech.")
+    return {"file": token}

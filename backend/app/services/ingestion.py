@@ -29,8 +29,10 @@ import re
 from urllib.parse import urlparse, parse_qs, urlunparse
 
 def is_youtube_url(url: str) -> bool:
-    lowered = (url or "").lower()
-    return "youtube.com" in lowered or "youtu.be" in lowered
+    parsed = urlparse(url)
+    return (parsed.scheme in ("https","http") and parsed.hostname in
+            ("youtube.com","www.youtube.com","m.youtube.com","youtu.be")
+            and bool(extract_youtube_id(url)))
 
 
 def extract_youtube_id(url: str) -> Optional[str]:
@@ -113,7 +115,7 @@ def _eval_fps(rate: str) -> float:
         return 0.0
 
 
-def download_youtube(url: str, dest_dir: Path) -> Dict[str, Any]:
+def download_youtube(url: str, dest_dir: Path, report=None) -> Dict[str, Any]:
     """Download via yt-dlp with exponential-backoff retries and optimized settings."""
     import json
     import time
@@ -123,19 +125,20 @@ def download_youtube(url: str, dest_dir: Path) -> Dict[str, Any]:
     
     # Optimized for speed: concurrent fragments, prefer 720p for faster downloads
     cmd = [
-        "python", "-m", "yt_dlp",
-        "--no-playlist",
+        __import__("sys").executable, "-m", "yt_dlp",
+        "--no-playlist", "--js-runtimes", "node",
         "-f", settings.YTDLP_FORMAT,
         "--merge-output-format", "mp4",
         # Speed optimizations
         "--concurrent-fragments", "4",  # Download 4 fragments at once
         "--buffer-size", "16K",  # Larger buffer
-        "--no-check-certificates",  # Skip cert check for speed (use with caution)
+        "--socket-timeout", "20",
         # Throttle settings for reliability
         "--throttled-rate", "100K",  # Minimum rate before considering throttled
         # Progress and error handling
         "--no-warnings",
-        "--progress",
+        "--progress", "--progress-delta", "1",
+        "--progress-template", "download:CLIP %(progress._percent_str)s %(progress._eta_str)s",
         "--newline",  # Progress on new lines for better parsing
         "-o", out_tmpl,
         url,
@@ -146,9 +149,20 @@ def download_youtube(url: str, dest_dir: Path) -> Dict[str, Any]:
     
     for attempt in range(1, settings.YTDLP_MAX_RETRIES + 1):
         logger.info("ytdlp.attempt", extra={"attempt": attempt, "url": url[:60]})
-        res = subprocess.run(cmd, capture_output=True, text=True)
-        
-        if res.returncode == 0:
+        from collections import deque
+        tail = deque(maxlen=6)
+        with subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
+                              text=True,errors="replace") as child:
+            try:
+                for line in child.stdout:
+                    if line.startswith("CLIP ") and report:
+                        report("Downloading stream " + line[5:].strip().replace("% ", "% · ETA "))
+                    elif not line.startswith("CLIP "):
+                        tail.append(line.strip())
+            except BaseException:
+                child.terminate()
+                raise
+        if child.returncode == 0:
             download_duration = time.time() - download_start
             logger.info("ytdlp.success", extra={
                 "attempt": attempt,
@@ -157,7 +171,7 @@ def download_youtube(url: str, dest_dir: Path) -> Dict[str, Any]:
             })
             break
         
-        last_error = res.stderr.strip()[-2000:]
+        last_error = " ".join(tail)[-900:]
         if attempt < settings.YTDLP_MAX_RETRIES:
             delay = settings.YTDLP_RETRY_BASE_DELAY * (2 ** (attempt - 1))
             logger.warning("yt-dlp.retry", extra={
@@ -169,7 +183,7 @@ def download_youtube(url: str, dest_dir: Path) -> Dict[str, Any]:
     else:
         raise IngestionError(f"yt-dlp failed after {settings.YTDLP_MAX_RETRIES} attempts: {last_error}")
 
-    files = list(dest_dir.glob("*"))
+    files = [f for f in dest_dir.iterdir() if f.suffix.lower() in {".mp4",".mkv",".webm",".mov"}]
     video_files = [f for f in files if f.is_file() and not f.name.endswith((".tmp", ".part"))]
     if not video_files:
         all_files = [f.name for f in files if f.is_file()]
