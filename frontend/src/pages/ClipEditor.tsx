@@ -5,11 +5,11 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { ArrowLeft, Play, Pause, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
 
-const STYLES = [
+const STYLES = ["impact","story",
   "clean-minimal", "cinematic", "modern-podcast", "bold-creator", "high-contrast",
   "editorial", "documentary", "dynamic-word-pop", "minimal-white", "premium-motion",
 ];
-const MODES = ["auto", "center", "face", "custom", "dynamic", "blur"];
+const MODES = ["impact","story","auto", "center", "face", "custom", "dynamic", "blur"];
 
 export default function ClipEditorPage() {
   const { id } = useParams();
@@ -525,7 +525,7 @@ export default function ClipEditorPage() {
                 ))}
                 <div className="col-span-3 grid grid-cols-2 gap-3">
                   <label>Font <select className="bg-secondary" value={settings.font||"Inter"} onChange={e=>setSettings({...settings,font:e.target.value})}>{["Inter","Arial","Georgia","Verdana","Nirmala UI"].map(f=><option key={f}>{f}</option>)}</select></label>
-                  {Object.entries({size:[28,108,52],outline:[0,9,3],shadow:[0,8,1],marginv:[80,1520,140]}).map(([key,[min,max,v]])=><label key={key}>{key==="marginv"?"Bottom margin":key} <input type="range" min={min} max={max} value={settings[key]??v} onChange={e=>setSettings({...settings,[key]:Number(e.target.value)})}/> {settings[key]??v}</label>)}
+                  {Object.entries({size:[28,108,settings.caption_style==="impact"?91:settings.caption_style==="story"?73:52],outline:[0,9,3],shadow:[0,8,1],marginv:[80,1520,["impact","story"].includes(settings.caption_style)?960:140]}).map(([key,[min,max,v]])=><label key={key}>{key==="marginv"?"Bottom margin":key} <input type="range" min={min} max={max} value={settings[key]??v} onChange={e=>setSettings({...settings,[key]:Number(e.target.value)})}/> {settings[key]??v}</label>)}
                   {["color","highlight"].map(key=><label key={key}>{key} <input type="color" value={settings[key]||(key==="color"?"#ffffff":"#ffcc33")} onChange={e=>setSettings({...settings,[key]:e.target.value})}/></label>)}
                 </div>
                 {/* caption burn-in preview */}

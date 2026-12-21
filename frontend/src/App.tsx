@@ -27,6 +27,8 @@ const nav: { path: string; label: string; icon: any }[] = [
 ];
 
 export default function App() {
+  const [theme,setTheme]=useState(()=>localStorage.getItem("clipper.theme")||"dark");
+  useEffect(()=>{document.documentElement.dataset.theme=theme;localStorage.setItem("clipper.theme",theme)},[theme]);
   const location = useLocation();
   const isEditor = location.pathname.includes("/editor");
   const [activeJobs, setActiveJobs] = useState(0);
@@ -94,6 +96,7 @@ export default function App() {
             {activeJobs > 0 && <Badge tone="accent"><span className="w-1.5 h-1.5 rounded-full bg-[hsl(var(--primary))] animate-pulse" /> Processing {activeJobs}</Badge>}
 
           </div>
+          <button className="btn btn-outline" onClick={()=>setTheme(theme==="dark"?"light":"dark")}>{theme==="dark"?"Light mode":"Dark mode"}</button>
         </header>
         <main className="flex-1 overflow-y-auto">
           <Routes>

@@ -7,6 +7,8 @@ module.exports = {
   theme: {
     extend: {
       colors: {
+        secondary: "hsl(var(--surface-2))",
+        card: "hsl(var(--surface))",
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",

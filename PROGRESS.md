@@ -36,3 +36,9 @@ The editor now reads and writes clip-specific words, supports text corrections, 
 Final check on the installed system
 - backend/acceptance.py exited 0 using the offline small model and a two-voice Hindi/Hinglish WebM. It transcribed 57 words, with 41 in the selected clip. CPU inference took about 69 seconds for 25 seconds of audio under load. The model is more accurate on this fixture than base but slower.
 - The final frontend build passed. The backend health endpoint and Vite returned HTTP 200. No source footage, rendered clips, credentials, models or logs are included in the commit.
+
+## Reference presets and processing update
+
+- Added light and dark form colors, saved theme, Punchline and Story presets, and transcript recuts. Ranked sentence windows favor a strong opening, development and a complete ending. Ranking remains heuristic.
+- Same 622.55s English recording with base took 105.02s on CPU and 22.82s with fast GPU transcription on the local RTX 4050. The GPU run including two 1080p exports took about 62s. Performance depends on hardware, model and cache state.
+- The full interview recut picked 546.49-558.62s for the first Punchline and 369.33-417.63s for the first Story. Original exports retained. Native dropdown appearance still needs visual verification in both themes.

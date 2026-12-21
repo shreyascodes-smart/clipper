@@ -44,6 +44,9 @@ async def list_projects():
 async def create_project(
     name: str = Form(...),
     source_url: Optional[str] = Form(None),
+    style: str = Form("auto"),
+    fast: bool = Form(True),
+    auto_device: bool = Form(True),
     duration: Optional[float] = Form(None, gt=0),
     language: Optional[str] = Form(None),
     model: Optional[str] = Form(None),
@@ -54,6 +57,8 @@ async def create_project(
     captions: bool = Form(True),
     file: Optional[UploadFile] = File(None),
 ):
+    if style not in ("auto","impact","story","classic"):
+        raise HTTPException(400,"Unsupported editing style")
     if language not in (None,"en","hi") or model not in (None,"tiny","base","small","medium"):
         raise HTTPException(400, "Unsupported speech model or language")
     if resolution not in (720,1080) or aspect not in ("9:16","16:9","1:1"):
@@ -101,7 +106,7 @@ async def create_project(
     job_id = unique_id()
     await _jm.create(
         job_id, "INGEST", project_id=project_id,
-        result={"source_path": saved_source_path, "options": {"duration": duration, "language": language, "model": model, "count": count, "resolution": resolution,
+        result={"source_path": saved_source_path, "options": {"fast": fast, "auto_device": auto_device, "style": style, "duration": duration, "language": language, "model": model, "count": count, "resolution": resolution,
                 "aspect": aspect, "captions": captions, "intro": intro}},
     )
     return {"id": project_id, "name": name, "status": "ingesting", "job_started": True, "job_id": job_id}

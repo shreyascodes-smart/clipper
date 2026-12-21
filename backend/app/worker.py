@@ -85,7 +85,7 @@ async def _dispatch(job) -> None:
             # Use transcription semaphore for ANALYZE jobs (they include Whisper transcription)
             async with _transcription_semaphore:
                 from app.api.analysis import run_analysis_pipeline
-                await run_analysis_pipeline(job_id, job.project_id)
+                await run_analysis_pipeline(job_id, job.project_id, recut_style=(job.result or {}).get("recut"))
         elif job.type == "RENDER_CLIP":
             async with _render_semaphore:
                 await _handle_render_clip(job, job_id)
@@ -137,7 +137,7 @@ async def _handle_ingest(job, job_id: str) -> None:
             from app.services.storage import ensure_project_dirs
             thumb = ensure_project_dirs(project_id)["thumbnails"] / "source.jpg"
             image = await asyncio.to_thread(subprocess.run, [settings.FFMPEG_BIN, "-loglevel","error",
-                "-y","-i",info["source_path"],"-frames:v","1","-vf","scale=360:-2",str(thumb)], capture_output=True)
+                "-y","-ss",str(min(8,info["duration"]*.08)),"-i",info["source_path"],"-frames:v","1","-vf","scale=360:-2",str(thumb)], capture_output=True)
             info["thumbnail"] = image.returncode == 0
             project.source_path = info["source_path"]
             project.source_duration = info["duration"]

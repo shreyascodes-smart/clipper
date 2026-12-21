@@ -29,3 +29,9 @@ The analysis page polls actual stages. Its percentages are stage milestones, wit
 Use Edit clip to fix words or edit as text. Changing word count redistributes timing. Save or render before leaving the editor. Re-render to apply captions, blur, tracking and narration. Audio is mixed only when selected. Previewing Edge voices submits the typed script to the online service. Windows speech stays offline. Narration extending past the clip is trimmed.
 
 To run the offline acceptance checks with a short Hindi or Hinglish speech file, use .venv/Scripts/python backend/acceptance.py "D:/media/voice sample.webm". Cache the model first. Each run uses its own temporary directory.
+
+## Optional NVIDIA acceleration and editing presets
+
+For a compatible NVIDIA card and driver, run `.venv\Scripts\python.exe -m pip install -r backend/requirements-gpu.txt` from the repository root, then restart the launcher. The optional libraries are large. Choose automatic device selection, Fast model and Fast decoding for throughput. If a saved preference selects medium, switch the model back to Fast. The first use may need to download model weights. Automatic mode can fall back to CPU.
+
+Leave target seconds empty for preset durations. Punchline targets 9-19 seconds with gold emphasis. Story targets 30-60 seconds with white phrases. On Analysis, recut a completed transcript to create additional clips without replacing the original exports. The theme toggle saves the preference in this browser.

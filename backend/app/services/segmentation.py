@@ -32,14 +32,20 @@ def _sentences_from_words(words: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     sentences: List[Dict[str, Any]] = []
     cur: List[Dict[str, Any]] = []
     for w in words:
-        if cur and w["start"]-cur[-1]["end"] > .75:
+        # Whisper sometimes omits punctuation but capitalizes the next utterance.
+        token = w["word"].strip()
+        restart = token[:1].isupper() and token.lower() not in {"i","i'm","i've","i'll"} and len(cur)>=4
+        command_after_comma = (cur and cur[-1]["word"].endswith(",") and
+                               token.lower() in {"get","go","stop","never","start","don't","cut","think"})
+        if cur and (command_after_comma or w["start"]-cur[-1]["end"] > .62 or restart and
+                    (w["start"]-cur[-1]["end"]>.18 or token.lower() in {"get","stop","never","don't","why","how","what","start","it's","so","that's"})):
             sentences.append(_finalize(cur))
             cur = []
         cur.append(w)
         text = w.get("word", "")
         cut = text.rstrip().endswith((".", "!", "?", "…"))
         gap = w.get("start", 0) - (cur[0].get("start", 0) if cur else 0)
-        if cut or text.rstrip().endswith("।") or gap > 9.0:
+        if cut or text.rstrip().endswith("।") or (gap > 8 and text.endswith(",")) or gap > 18:
             sentences.append(_finalize(cur))
             cur = []
     if cur:
@@ -56,26 +62,6 @@ def _finalize(words: List[Dict[str, Any]]) -> Dict[str, Any]:
         "words": words,
         "word_count": len(words),
     }
-
-
-def _expand_context(sentences: List[Dict[str, Any]], idx: int, min_dur: float, max_dur: float) -> Tuple[float, float]:
-    """Grow a window around sentence idx to capture context (lead-in + payoff)."""
-    start = sentences[idx]["start"]
-    end = sentences[idx]["end"]
-    if idx > 0 and start-sentences[idx-1]["end"]<=2.5 and (end - sentences[idx - 1]["start"]) <= max_dur:
-        prev_start = sentences[idx - 1]["start"]
-        if end - prev_start <= max_dur:
-            start = prev_start
-    if idx + 1 < len(sentences) and sentences[idx+1]["start"]-end<=2.5 and (sentences[idx + 1]["end"] - start) <= max_dur:
-        end = sentences[idx + 1]["end"]
-    for following in range(idx+1, len(sentences)):
-        if end-start >= min_dur:
-            break
-        sentence = sentences[following]
-        if sentence["start"]-end>2.5 or sentence["end"]-start>max_dur:
-            break
-        end = sentence["end"]
-    return start, end
 
 
 @dataclass
@@ -169,38 +155,119 @@ def generate_candidates(
     min_score: float = 50.0,
     max_candidates: int = 10,
     weights: Optional[Dict[str, int]] = None,
+    style: str = "auto", custom: bool = False,
 ) -> List[Dict[str, Any]]:
     weights = weights or DEFAULT_WEIGHTS
     sentences = _sentences_from_words(words)
     if not sentences:
         return []
 
-    cands: List[Dict[str, Any]] = []
-    for idx, sent in enumerate(sentences):
-        start, end = _expand_context(sentences, idx, min_duration, max_duration)
-        dur = end - start
-        if dur < min_duration or dur > max_duration:
-            continue
-        score, factors = score_candidate(sentences, idx, start, end, weights, scene_times)
-        if score < min_score:
-            continue
-        cands.append({
-            "start_time": round(start, 3),
-            "end_time": round(end, 3),
-            "duration": round(dur, 3),
-            "score": score,
-            "title": sent["text"][:60],
-            "hook": "",
-            "explanation": "Strongest signals: " + ", ".join(sorted(vars(factors), key=vars(factors).get, reverse=True)[:3]),
-            "transcript_excerpt": sent["text"],
-            "factor_scores": {
-                "energy": factors.energy, "hook": factors.hook, "emotion": factors.emotion, "curiosity": factors.curiosity,
-                "completeness": factors.completeness, "educational": factors.educational,
-                "payoff": factors.payoff, "engagement": factors.engagement,
-                "visual": factors.visual, "ending": factors.ending, "pacing": factors.pacing,
-            },
-            "source_sentence_index": idx,
-        })
+    # Compare full passages ending at pauses or sentence boundaries.
+    span = sentences[-1]["end"] - sentences[0]["start"]
+    if not custom:
+        if style == "story":
+            min_duration = min(30, span*.8)
+        elif style == "impact":
+            min_duration,max_duration = min(9,span*.7),19
+        elif style=="auto":
+            min_duration = min(9,min_duration)
+    cues = re.compile(r"\b(never|hate|fear|pain|hardest|impossible|refuse|quit|failure|discipline|suffer|growth|love|afraid|lost|alone|die|worst|changed|struggle|fucking|dream|scared|despite|believe)\b",re.I)
+    commands = re.compile(r"^(get|stop|start|go|cut|don't|never|imagine|think|listen|look|you (have|need|can't|must))\b",re.I)
+    turn = re.compile(r"\b(but|until|instead|yet|finally|because|even though|realized|decided|learned|answer\w*|that's why|so I|what if|लेकिन|इसलिए)\b",re.I)
+    weak = re.compile(r"^(and|or|but|so|like|yeah|well|uh|um|right|then|with|okay|you know|hang on|that|which|it's called)\b",re.I)
+    cands = []
+    for i,first in enumerate(sentences):
+        start = first["start"]
+        opening = first["text"]
+        imperative = bool(commands.search(opening))
+        question = opening.endswith("?")
+        incomplete = bool(weak.search(opening)) or len(opening.split())<3
+        base, factors = score_candidate(sentences,i,start,first["end"],weights,scene_times)
+        energy, nwords, silence = 0,0,0
+        parts = []
+        for j in range(i,len(sentences)):
+            last = sentences[j]
+            end = last["end"]
+            dur = end-start
+            gap = last["start"]-sentences[j-1]["end"] if j>i else 0
+            if j>i and last["start"]-start>=min_duration and (
+                    gap>1.65 or last["text"].endswith("?") and gap>.28 or
+                    re.match(r"^(so you|okay|all right|hang on)\b",last["text"],re.I)):
+                break
+            if dur>max_duration+.001 or gap>2.6:
+                break
+            silence += max(0,gap)
+            parts.append(last["text"])
+            energy += sum(w.get("energy",0) for w in last["words"])
+            nwords += last["word_count"]
+            if dur<min_duration-.001 or nwords<4:
+                continue
+            tail = parts[-1].strip()
+            pause = sentences[j+1]["start"]-end if j+1<len(sentences) else .45
+            closed = tail.endswith((".","!","।")) and not tail.endswith("...")
+            if tail.endswith(("?",",","...")) or (not closed and pause<.28):
+                continue
+            if re.search(r"\b(and|the|a|to|but|because|when|of|that|with|if|or)$",tail,re.I):
+                continue
+            passage = " ".join(parts)
+            tension = len(set(cues.findall(passage.lower())))
+            resolution = bool(turn.search(" ".join(parts[-2:])))
+            contrast = bool(turn.search(passage))
+            echo = len({w for w in re.findall(r"\w{5,}",opening.lower()) if w in tail.lower()}) if i!=j else 0
+            complete = (closed and pause>=.18) or pause>.58 or j==len(sentences)-1
+            repeated = sum(bool(commands.match(p)) for p in parts)
+            lesson = bool(re.search(r"\b(important|learned|realized|decided|better|everything|answer\w*|had to|taught|reason|that's where|that's why)\b",tail,re.I))
+            arc = (tension>=2 and contrast and lesson and dur>=20)
+            challenge = imperative and repeated>=2 and dur<=21
+            payoff_bonus = 17*arc + 19*challenge + 8*lesson
+            ideal = (min_duration+max_duration)/2 if custom else (13 if style=="impact" or style=="auto" and imperative else 43)
+            fit = max(0,1-abs(dur-ideal)/ideal)
+            punch = imperative or question or bool(cues.search(opening))
+            payoff = resolution or echo or bool(cues.search(tail)) or lesson or challenge
+            long_opening = len(opening.split())>22
+            if challenge:
+                # Prefer the first command of a sequence, ending on another command.
+                # Reward a repeated opening phrase and bookended instructions.
+                tokens = re.findall(r"\w+", opening.lower())
+                refrain = len(tokens)>=3 and any(
+                    tokens[0] in line.lower().split() and line.lower().rstrip(".,!").endswith(tokens[-1])
+                    for line in parts[1:3])
+                payoff_bonus += 10*refrain + 5*(tail.split()[0].lower()==tokens[0] if tokens else False)
+                payoff_bonus += min(13,repeated*2) + 9*bool(commands.match(tail))
+                if i and commands.match(sentences[i-1]["text"]) and start-sentences[i-1]["end"]<1:
+                    payoff_bonus -= 12
+                if weak.search(tail):
+                    payoff_bonus -= 15
+            if re.match(r"^(he|she|they|it|that|this|those|them)\b",opening,re.I):
+                payoff_bonus -= 10
+            if re.match(r"^I (was|used to|never|had|hate|remember)\b",opening,re.I) and tension:
+                payoff_bonus += 9
+            score = (payoff_bonus + base*.24 - 12*long_opening + 6*(pause>.8) + 11*punch + 5*question + 7*imperative + min(14,4*tension)
+                     + 7*contrast + 13*bool(payoff) + 11*complete + 5*closed + 10*fit
+                     + min(6,energy/max(1,nwords)*45) - 15*incomplete - 20*silence/dur
+                     - 8*(len(tail.split())<3) - 12*(not payoff and not complete))
+            score = round(100*max(0,score)**2/(max(0,score)**2+70**2),1)
+            if score<min_score:
+                continue
+            reasons = ["direct challenge" if imperative else "opening question" if question else "opening statement"]
+            if arc: reasons.append("struggle to lesson")
+            if challenge: reasons.append("repeated call to action")
+            if tension: reasons.append("emotional stakes")
+            if contrast: reasons.append("change of direction")
+            if payoff: reasons.append("closing takeaway")
+            if complete: reasons.append("natural pause")
+            # A short command can stand on its own before an explanatory clause.
+            if challenge and commands.match(tail):
+                for k,w in enumerate(last["words"]):
+                    if k>=4 and w["word"].strip().lower() in {"because","which"} and w["start"]-start>=min_duration:
+                        end = last["words"][k-1]["end"]
+                        dur = end-start
+                        passage = " ".join(parts[:-1]+[_finalize(last["words"][:k])["text"]])
+                        break
+            cands.append(dict(start_time=round(start,3),end_time=round(end,3),duration=round(dur,3),
+                score=score,title=opening[:78],hook=opening,explanation=" · ".join(reasons),
+                transcript_excerpt=passage,factor_scores={**vars(factors),"payoff":float(bool(payoff)),
+                "ending":float(complete),"pacing":fit},source_sentence_index=i))
 
     cands.sort(key=lambda c: -c["score"])
     selected: List[Dict[str, Any]] = []

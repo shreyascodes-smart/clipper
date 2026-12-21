@@ -83,3 +83,34 @@
   .stat-label { @apply text-[11px] uppercase tracking-wider font-medium text-[hsl(var(--muted-foreground))]; }
   .stat-value { @apply text-[22px] font-semibold tracking-tight; }
 }
+
+
+:root { color-scheme: dark; accent-color: hsl(var(--primary)); }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --background: 225 27% 96%;
+  --surface: 0 0% 100%;
+  --surface-2: 224 28% 95%;
+  --surface-3: 224 24% 90%;
+  --foreground: 224 24% 12%;
+  --muted-foreground: 220 15% 36%;
+  --border: 222 19% 83%;
+  --border-strong: 222 17% 70%;
+  --input: 222 19% 74%;
+  --primary: 258 72% 48%;
+  --success: 154 78% 27%;
+  --warning: 32 92% 32%;
+  --destructive: 352 74% 40%;
+}
+.panel { background: hsl(var(--surface)); border: 1px solid hsl(var(--border)); border-radius: 12px; }
+select, textarea, input[type=file]::file-selector-button {
+  color: hsl(var(--foreground)); background-color: hsl(var(--surface-2));
+  border: 1px solid hsl(var(--border-strong)); border-radius: 8px; padding: 8px 12px;
+}
+select, input[type=file]::file-selector-button { cursor:pointer; min-height:40px; }
+select option { background: hsl(var(--surface)); color: hsl(var(--foreground)); }
+select:focus-visible, textarea:focus-visible { outline: 2px solid hsl(var(--primary)); }
+form.panel label { font-size: 14px; font-weight:500; }
+form.panel label select, form.panel label input[type=number] { width:100%; margin-top:6px; }
+form.panel input[type=file] { max-width:100%; }
+form.panel input[type=file]::file-selector-button { margin-right:12px; }

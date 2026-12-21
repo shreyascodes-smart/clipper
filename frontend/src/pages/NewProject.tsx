@@ -43,7 +43,7 @@ export default function NewProjectPage() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
+    <div className="max-w-3xl mx-auto space-y-5 p-6">
       <div className="flex items-center gap-2">
         <Play className="w-6 h-6 text-primary" />
         <h2 className="text-xl font-semibold">New Project</h2>
@@ -68,15 +68,26 @@ export default function NewProjectPage() {
         </div>
         <p>{file?.name || "Drop a video here"}</p>
         <div className="grid grid-cols-2 gap-4">
-          <label><input type="checkbox" name="intro" value="true"/> IN FOCUS animated title</label>
+          <label className="col-span-2">Editing style
+            <select name="style" defaultValue="auto">
+              <option value="auto">Automatic · match the passage</option>
+              <option value="impact">Punchline · 9–19s · tight crop, gold emphasis</option>
+              <option value="story">Story · 30–60s · square inset, white phrases</option>
+              <option value="classic">Classic · full frame, lower subtitles</option>
+            </select>
+          </label>
+          <label className="col-span-2"><input type="checkbox" name="intro" value="true"/> IN FOCUS animated title</label>
           <label>Target seconds (±20%) <Input type="number" name="duration" min="1" placeholder="Automatic"/></label>
           <label>Speech <select className="block bg-secondary p-2" name="language"><option value="">Auto detect</option><option value="en">English</option><option value="hi">Hindi / Hinglish</option></select></label>
-          <label>Whisper model <select defaultValue={localStorage.getItem("clipper.model")||""} name="model" className="block bg-secondary p-2"><option value="">Default · small for Hindi</option>{["tiny","base","small","medium"].map(m=><option key={m}>{m}</option>)}</select></label>
+          <label>Whisper model <select defaultValue={localStorage.getItem("clipper.model")||""} name="model" className="block bg-secondary p-2"><option value="">Fast · base / small for Hindi</option>{["tiny","base","small","medium"].map(m=><option key={m}>{m}</option>)}</select></label>
+          <label>Processing<select name="auto_device"><option value="true">Automatic · prefer NVIDIA</option><option value="false">Backend setting</option></select></label>
+          <label>Decoding<select name="fast"><option value="true">Fast · batched on GPU</option><option value="false">Detailed · slower</option></select></label>
           <label>Clips <Input type="number" name="count" min="1" defaultValue="3" required /></label>
           <label>Format <select className="block bg-secondary p-2" name="aspect"><option>9:16</option><option>16:9</option><option>1:1</option></select></label>
           <label>Resolution <select className="block bg-secondary p-2" name="resolution"><option value="1080">1080p</option><option value="720">720p</option></select></label>
           <label>Captions <select className="block bg-secondary p-2" name="captions"><option value="true">On</option><option value="false">Off</option></select></label>
         </div>
+        <p className="text-sm text-muted-foreground">For long videos use Fast. Medium requires a larger download and more processing time.</p>
         {error && <div className="rounded bg-red-900/20 border border-red-500/30 p-3 text-red-400 text-sm">{error}</div>}
         <Button disabled={loading || !name || (!url && !file)} type="submit" className="w-full">
           {loading ? "Creating project…" : "Create project"}

@@ -14,8 +14,8 @@ from app.schemas.candidate import CandidateOut, SegmentRequest
 from app.services.jobs import JobManager
 from app.services.rendering import face_positions, smooth_crop_path
 from app.services.segmentation import generate_candidates
-from app.services.storage import load_manifest
-from app.services.transcription import Transcriber
+from app.services.storage import load_manifest, project_dir
+from app.services.transcription import Transcriber, available_device
 
 router = APIRouter()
 settings = get_settings()
@@ -44,42 +44,72 @@ async def start_analysis(project_id: str, req: Optional[SegmentRequest] = None):
     return {"job_id": job_id, "status": "QUEUED"}
 
 
-async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[SegmentRequest] = None):
+@router.post("/projects/{project_id}/recut")
+async def recut(project_id: str, style: str):
+    if style not in {"auto","impact","story","classic"}:
+        raise HTTPException(400,"Unknown editing style")
+    async with analysis_lock:
+        async with async_session_factory() as session:
+            project = await session.get(Project,project_id)
+        if not project or not (project_dir(project_id)/"transcripts"/"words.json").is_file():
+            raise HTTPException(409,"Transcription must finish first")
+        for job in await job_manager.list_by_project(project_id):
+            if job.status not in (JobStatus.COMPLETED,JobStatus.FAILED,JobStatus.CANCELLED):
+                raise HTTPException(409,"Wait for the current batch to finish")
+        job = await job_manager.create(uuid.uuid4().hex,"ANALYZE",project_id=project_id,result={"recut":style})
+        return {"job_id":job.id}
+
+
+async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[SegmentRequest] = None, recut_style=None):
     loop = asyncio.get_event_loop()
     try:
-        await job_manager.update_progress(job_id, status="TRANSCRIBING", progress=10, message="Transcribing audio")
+        await job_manager.update_progress(job_id, status="ANALYZING" if recut_style else "TRANSCRIBING", progress=10, message="Reusing saved words" if recut_style else "Transcribing audio")
         async with async_session_factory() as session:
             project = await session.get(Project, project_id)
         options = (project.manifest or {}).get("options", {})
-        import time
-        started = time.monotonic()
-        def report(pct, message):
-            if job_id in job_manager.cancelled:
-                raise InterruptedError("Analysis cancelled")
-            elapsed = time.monotonic()-started
-            if 15<=pct<100 and elapsed>10:
-                message += f" · about {round(elapsed*(100-pct)/pct)}s of transcription left"
-            asyncio.run_coroutine_threadsafe(job_manager.update_progress(job_id,
-                progress=min(54,10+int(pct*.44)),message=message),loop).result()
-        language = options.get("language")
-        model = options.get("model") or ("small" if language=="hi" else settings.WHISPER_MODEL)
-        params = dict(progress=report, model_name=model, language=language)
-        try:
-            result = await asyncio.to_thread(transcriber.transcribe, Path(project.source_path), project_id, **params)
-        except InterruptedError:
-            return
-        except Exception:
-            if settings.WHISPER_DEVICE == "cpu":
-                raise
+        if recut_style:
+            import json
+            options = {**options,"style":recut_style,"duration":None,"intro":False}
+            saved = project_dir(project_id)/"transcripts"/"words.json"
+            result = await asyncio.to_thread(lambda: json.loads(saved.read_text(encoding="utf8")))
+        else:
+            import time
+            started = time.monotonic()
+            last_report = -1
+            def report(pct, message):
+                nonlocal last_report
+                if job_id in job_manager.cancelled:
+                    raise InterruptedError("Analysis cancelled")
+                if pct>2 and pct<100 and time.monotonic()-last_report<.75:
+                    return
+                last_report = time.monotonic()
+                elapsed = last_report-started
+                if 15<=pct<100 and elapsed>10:
+                    message += f" · about {round(elapsed*(100-pct)/pct)}s of transcription left"
+                asyncio.run_coroutine_threadsafe(job_manager.update_progress(job_id,
+                    progress=min(54,10+int(pct*.44)),message=message),loop).result()
+            language = options.get("language")
+            model = options.get("model") or ("small" if language=="hi" else settings.WHISPER_MODEL)
+            fast = options.get("fast",True) and language!="hi"
+            device = available_device() if options.get("auto_device",True) else settings.WHISPER_DEVICE
+            params = dict(progress=report, model_name=model, language=language,fast=fast)
+            try:
+                result = await asyncio.to_thread(transcriber.transcribe, Path(project.source_path), project_id, device=device, compute_type="float16" if device=="cuda" else "int8", **params)
+            except InterruptedError:
+                return
+            except Exception:
+                if device == "cpu":
+                    raise
+                transcriber.unload()
+                await job_manager.update_progress(job_id, message="Retrying transcription on CPU")
+                result = await asyncio.to_thread(transcriber.transcribe, Path(project.source_path), project_id, device="cpu", compute_type="int8", **params)
             transcriber.unload()
-            await job_manager.update_progress(job_id, message="Retrying transcription on CPU")
-            result = await asyncio.to_thread(transcriber.transcribe, Path(project.source_path), project_id, device="cpu", compute_type="int8", **params)
         await job_manager.update_progress(job_id, status="ANALYZING", progress=55, message="Sampling faces for ranking")
         words = result["words"]
         scene_times: list = []
         try:
             positions_raw = await loop.run_in_executor(
-                None, face_positions, Path(project.source_path), 0, project.source_duration or 0, max(2, (project.source_duration or 0)/120)
+                None, face_positions, Path(project.source_path), 0, project.source_duration or 0, max(5, (project.source_duration or 0)/32)
             )
             scene_times = [p[0] for p in smooth_crop_path(positions_raw)]
         except Exception:
@@ -89,7 +119,7 @@ async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[Segm
         weights = cfg.get("weights")
         count = options.get("count", 3)
         target = options.get("duration")
-        candidates = generate_candidates(
+        candidates = await asyncio.to_thread(generate_candidates,
             words,
             scene_times=scene_times,
             min_duration=(req.target_min_duration if req else target*.8 if target else min(12.0, max(0.1, result["duration"] / (count+2)))),
@@ -97,6 +127,7 @@ async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[Segm
             min_score=(req.min_score if req else 0.0),
             max_candidates=(req.max_candidates if req else max(10, count)),
             weights=weights,
+            style=options.get("style","auto"), custom=bool(target or req),
         )
         async with async_session_factory() as session:
             if not candidates:
@@ -105,8 +136,10 @@ async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[Segm
                 return
             ids = []
             for c in candidates:
+                group = f"v2-{options.get('style','auto')}-{c['rank']}"
                 existing = await session.scalar(select(Candidate).where(
-                    Candidate.project_id == project_id, Candidate.rank == c["rank"]))
+                    Candidate.project_id == project_id, Candidate.overlap_group == group,
+                    Candidate.start_time == c["start_time"], Candidate.end_time == c["end_time"]))
                 if existing:
                     ids.append(existing.id)
                     continue
@@ -126,7 +159,7 @@ async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[Segm
                     topic=c.get("topic"),
                     tone=c.get("tone"),
                     factor_scores=c.get("factor_scores"),
-                    overlap_group=c.get("overlap_group"),
+                    overlap_group=group,
                 ))
             project = await session.get(Project, project_id)
             project.status = "analyzed"
@@ -136,7 +169,7 @@ async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[Segm
         long = short * 16 // 9
         width, height = {"9:16": (short,long), "16:9": (long,short), "1:1": (short,short)}[options.get("aspect","9:16")]
         await create_clips_batch(BatchCreate(project_id=project_id, candidate_ids=ids[:count],
-            width=width, height=height, intro=options.get("intro",False), captions=options.get("captions", True)))
+            width=width, height=height, style=options.get("style","auto"), intro=options.get("intro",False), captions=options.get("captions", True)))
         await job_manager.update_progress(job_id, status="COMPLETED", progress=100, message="Analysis complete")
     except Exception as exc:  # noqa
         await job_manager.update_progress(job_id, status="FAILED", error=str(exc))

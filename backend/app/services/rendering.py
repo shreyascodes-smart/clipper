@@ -275,10 +275,14 @@ def caption_ass_path(segments: List[Dict[str, Any]], out_path: Path, style: str 
     st = CAPTION_STYLES.get(style, CAPTION_STYLES["clean-minimal"])
     options = options or {}
     st = dict(st)
-    if options.get("font") in ("Arial","Georgia","Inter","Nirmala UI","Verdana"):
+    if style in ("impact","story"):
+        st.update(font="Impact" if style=="impact" else "Arial", size=91 if style=="impact" else 73,
+                  color="&H00FFFFFF",bold=1,align=5,marginv=0,outline=4,shadow=3)
+    if options.get("font") in ("Impact","Arial","Georgia","Inter","Nirmala UI","Verdana"):
         st["font"] = options["font"]
     for key, low, high in [("size",28,108),("marginv",80,1520),("outline",0,9),("shadow",0,8)]:
-        st[key] = min(high,max(low,int(options.get(key, st[key]))))
+        if key in options:
+            st[key] = min(high,max(low,int(options[key])))
     def color(key, default):
         value = options.get(key, "")
         if re.fullmatch("#[0-9a-fA-F]{6}",value):
@@ -308,6 +312,37 @@ def caption_ass_path(segments: List[Dict[str, Any]], out_path: Path, style: str 
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
     lines = [header]
+    if style in ("impact","story"):
+        groups = []
+        for seg in segments:
+            for w in seg.get("words",[]):
+                token = re.sub(r"[{}\\]","",w["word"]).strip()
+                if not token:
+                    continue
+                limit = 1 if style=="impact" else 4
+                if (not groups or len(groups[-1])>=limit or w["start"]-groups[-1][-1][1]>.28
+                    or groups[-1][-1][2].endswith((".",",","!","?","।"))
+                    or len(token)+sum(len(v[2]) for v in groups[-1])>20):
+                    groups.append([])
+                groups[-1].append((w["start"],w["end"],token))
+        for i,g in enumerate(groups):
+            a = max(0,g[0][0]-exclude_before)
+            b = max(a+.06,g[-1][1]-exclude_before)
+            if i+1<len(groups):
+                b = min(b+.08, groups[i+1][0][0]-exclude_before)
+            if b<=a:
+                continue
+            phrase = " ".join(x[2] for x in g).strip(" .,")
+            ink = st["color"]
+            if style=="impact":
+                phrase = phrase.upper()
+                if len(phrase)>3 and phrase not in {"YOUR","WITH","THAT","FROM","THIS","WHAT","THEY","HAVE","WILL","JUST","WHEN","DON'T","IT'S","HERE","THERE","YOURSELF","BECAUSE"}:
+                    ink = color("highlight","&H0029B6FF")
+            y = 1920-min(1520,max(80,int(options.get("marginv",960))))
+            tags = "{\\pos(540,"+str(y)+")\\c"+ink+"&\\fad(25,32)"+("\\i1" if style=="impact" else "")+"}"
+            lines.append(f"Dialogue: 0,{_fmt_ass_time(a)},{_fmt_ass_time(b)},Default,,0,0,0,,{tags}{phrase}\n")
+        out_path.write_text("".join(lines),encoding="utf8")
+        return out_path
     for index, seg in enumerate(segments):
         words = seg.get("words") or []
         if not words:
@@ -414,15 +449,22 @@ def render_clip(
         
         use_gpu_filters = False
         vf = ""
-        if mode in ("face", "dynamic"):
-            positions = smooth_crop_path(face_positions(source_path, start, end))
-            if reframe_mode in ("auto", "dynamic") and len(positions) >= 2:
+        if mode in ("impact","story","face","dynamic"):
+            positions = smooth_crop_path(face_positions(source_path, start, end, .65))
+            square = mode=="story" and height>width
+            frame_h = width if square else height
+            if reframe_mode in ("impact","story","auto", "dynamic") and len(positions) >= 2:
                 stride = math.ceil(len(positions)/28)
                 positions = [(t-start, x, y) for t,x,y in positions[::stride]]
-                dyn = dynamic_crop_filter(src_w, src_h, width, height, positions)
+                dyn = dynamic_crop_filter(src_w, src_h, width, frame_h, positions)
                 vf = dyn or crop_filter_for_reframing(src_w, src_h, width, height, mode, positions, crop_x, crop_y, use_gpu_filters)
             else:
-                vf = crop_filter_for_reframing(src_w, src_h, width, height, mode, positions, crop_x, crop_y, use_gpu_filters)
+                vf = crop_filter_for_reframing(src_w, src_h, width, frame_h, "face", positions, crop_x, crop_y, use_gpu_filters)
+            if square:
+                vf += f",pad={width}:{height}:0:(oh-ih)/2:black"
+            elif mode=="impact" and positions:
+                vf += f",scale={int(width*1.12)//2*2}:{int(height*1.12)//2*2},crop={width}:{height}"
+            vf += ",setsar=1"
         else:
             vf = crop_filter_for_reframing(src_w, src_h, width, height, mode, None, crop_x, crop_y, use_gpu_filters)
 

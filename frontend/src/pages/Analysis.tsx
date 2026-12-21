@@ -13,6 +13,8 @@ export default function AnalysisPage() {
   const [transcript, setTranscript] = useState<any>(null);
   const [clips,setClips] = useState<any[]>([]);
   const [moments,setMoments] = useState<any[]>([]);
+  const [style,setStyle]=useState("auto");
+  const [recutStatus,setRecutStatus]=useState("");
   const [error,setError] = useState("");
   const [cleared,setCleared]=useState<string[]>(JSON.parse(localStorage.getItem("cleared-"+id)||"[]"));
   const active = jobs.filter(j=>!["COMPLETED","FAILED","CANCELLED"].includes(j.status));
@@ -53,7 +55,7 @@ export default function AnalysisPage() {
   const sourceName = project?.source_url ? project.source_url : "Uploaded file";
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 p-6">
       <div className="flex items-center gap-2">
         <Play className="w-5 h-5 text-primary" />
         <h2 className="text-xl font-semibold">Analysis {project.name}</h2>
@@ -79,7 +81,7 @@ export default function AnalysisPage() {
             const r=await fetch(`/api/jobs/${analyzeJob.id}/retry`,{method:"POST"});
             if (!r.ok) setError(await r.text());
           }}>Retry job</Button>}
-          {analyzeJob && <p className="text-sm py-2">{Math.max(0,Math.round((endTime-startTime)/1000))}s elapsed · {clips.filter(c=>c.status==="rendered").length}/{clips.length} rendered {transcript&&" · Whisper "+transcript.device}</p>}
+          {analyzeJob && <p className="text-sm py-2">{Math.max(0,Math.round((endTime-startTime)/1000))}s elapsed {clips.length>0 && <>· {clips.filter(c=>c.status==="rendered").length}/{clips.length} rendered</>} {transcript&&" · Whisper "+transcript.device}</p>}
           <div className="mb-2">{analyzeJob ? `${analyzeJob.status} (${analyzeJob.progress}%)` : (project?.status || "—")}</div>
           <div className="w-full bg-secondary rounded-full h-2">
             <div className="bg-primary h-2 rounded-full" style={{ width: `${analyzeJob?.progress || 0}%` }} />
@@ -90,7 +92,7 @@ export default function AnalysisPage() {
 
       <div className="panel p-4">
         <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3 flex items-center gap-2">Pipeline</div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-5">
           {STEPS.map((s, idx) => {
             // activeStep reflects the current ANALYZE job status; fall back to INGEST status if
             // analysis hasn't started yet. Nothing is "done" until it has actually run.
@@ -124,6 +126,20 @@ export default function AnalysisPage() {
           }}>Retry</Button>}
         </div>)}
       </details>
+      {transcript && <div className="panel p-4 flex flex-wrap items-center gap-3">
+        <label>New cuts · saved transcript, automatic length, no title <select value={style} onChange={e=>setStyle(e.target.value)}>
+          <option value="auto">Automatic</option><option value="impact">Punchline · 9–19s</option><option value="story">Story · 30–60s</option><option value="classic">Classic</option>
+        </select></label>
+        <Button disabled={active.length>0||recutStatus==="Queuing…"} onClick={async()=>{
+          setRecutStatus("Queuing…");
+          try {
+            const response=await fetch("/api/projects/"+id+"/recut?style="+style,{method:"POST"});
+            if(!response.ok)throw Error((await response.json()).detail||"Could not queue cuts");
+            setRecutStatus("Queued · existing clips are kept. Identical cuts are reused.");
+          }catch(e){setRecutStatus(String(e))}
+        }}>Find new moments</Button>
+        <span className="text-sm">{recutStatus}</span>
+      </div>}
       {moments.length>0 && <a className="underline mr-5" href={"/projects/"+id+"/candidates"}>Review ranked moments</a>}
       {clips.some(c=>c.status==="rendered") && <a className="underline" href={`/api/projects/${id}/downloads`}>Download all completed clips</a>}
       {error && <p role="alert">{error}</p>}
@@ -132,9 +148,11 @@ export default function AnalysisPage() {
           const m=moments.find(x=>x.id===c.candidate_id);
           const src= `/api/data/projects/${id}/clips/${c.id}.mp4`;
           return <article key={c.id} className="panel p-4 space-y-3">
+            <div className="text-xs uppercase tracking-wide text-muted-foreground">{c.settings?.caption_style||"Classic"}</div>
             <h3>#{m?.rank} {m?.title}</h3>
             <p>{c.start_time}s – {c.end_time}s · {c.status}</p>
-            <p className="text-sm">{c.duration.toFixed(1)}s · {m?.transcript_excerpt}</p>
+            <p className="text-sm">{c.duration.toFixed(1)}s</p>
+            <details><summary className="cursor-pointer">Transcript preview</summary>{m?.transcript_excerpt}</details>
             <p>Score {m?.score} · {m?.explanation}</p>
             {c.status==="rendered" && <><video className="w-full max-h-96" controls preload="metadata" src={src}/><a download href={src}>Download MP4</a> <a download href={`/api/data/projects/${id}/clips/${c.id}.srt`}>Subtitles</a></>}
             {c.status==="failed" && c.error && <p>{c.error} <Button onClick={()=>api.rerenderClip(c.id)}>Retry</Button></p>}
