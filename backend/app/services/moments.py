@@ -1,5 +1,6 @@
 """Local multilingual sentence embeddings. Never send transcript text to a provider."""
 import logging
+import re
 from functools import lru_cache
 import numpy as np
 
@@ -35,6 +36,25 @@ def encode(texts):
     return pooled / np.maximum(np.linalg.norm(pooled, axis=1, keepdims=True), 1e-8)
 
 
+def takeaway(passage, preferred):
+    """Return only verbatim, self-contained clauses. Silence is better than filler."""
+    choices = []
+    for part in re.split(r"(?<=[.!?।])\s+|,\s+|(?<=\w) (?=[A-Z][a-z]+ )",passage):
+        # Respect unpunctuated transcript boundaries, including repeated restarts.
+        match = re.search(r"\b(?:you (?:have to|must|need to|can only)|never|don't|stop|always)\b",part,re.I)
+        if match and match.start()>18 and not re.search(r"\b(if|unless|not|think|said)\b",part[:match.start()],re.I):
+            part = part[match.start():]
+        words = re.findall(r"[\w'-]+",part.casefold())
+        if not 4<=len(words)<=15 or len(set(words))/len(words)<.72 or part.endswith("?"):
+            continue
+        if re.search(r"^(?:yes|yeah|like|um|uh|and|but|or|so|because|gotta|yep|it would)\b|\b(?:the|and|or|if|to|with|a|that|is)$",part,re.I):
+            continue
+        lesson = bool(re.search(r"\b(?:you (?:have to|must|need to|can|become)|discipline|never|learn|stop|without|dream|success|don't|always|must|सीख|मेहनत|कभी)\b",part,re.I))
+        if lesson or (part==preferred and part.endswith((".","!","।"))):
+            choices.append((4*lesson+2*(part==preferred)+int(part.endswith((".","!","।"))),part))
+    return max(choices,key=lambda x:x[0])[1] if choices else ""
+
+
 def rerank(candidates, sentences, focus):
     if not candidates:
         return
@@ -63,7 +83,18 @@ def rerank(candidates, sentences, focus):
         closure = .4*f["ending"] + .3*f["payoff"] + .3*lesson
         relevance = .65*window[:,7].max() + .35*window[:,7].mean()
         emphasis = window[:,7] if focus else window[:,2:6].max(axis=1)
-        c["topic"] = sentences[i+int(emphasis.argmax())]["text"][:180]
+        eligible = range(i+int(c.get("exchange",False)),j+1)
+        if c.get("exchange"):
+            related = vectors[i+1:min(j+1,i+4)] @ vectors[i]
+            f["Answer relevance"] = round(100*max(0,float(related.max())))
+        # Prefer a complete, quotable line within the actual answer.
+        lines = [k for k in eligible if 4<=sentences[k]["word_count"]<=15
+                 and sentences[k]["text"].endswith((".","!","।"))
+                 and sentences[k]["end"]<=c["end_time"]+.001]
+        best = max(lines or eligible, key=lambda k: emphasis[k-i]+.2*window[k-i,4:6].max())
+        c["topic"] = sentences[best]["text"][:180]
+        if c.get("exchange"):
+            c["topic"] = takeaway(c["transcript_excerpt"][len(c["hook"]):].strip(),c["topic"])
         editorial = (.55*c["score"] + 10*hook + 9*emotion + 18*closure +
                      8*continuity - 32*max(0,window[:,6].max()-.4))
         if focus:

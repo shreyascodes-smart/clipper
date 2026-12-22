@@ -16,7 +16,7 @@ export default function AnalysisPage() {
   const [style,setStyle]=useState("auto");
   const [recutStatus,setRecutStatus]=useState("");
   const [focus,setFocus]=useState("");
-  const [finish,setFinish]=useState("motion");
+  const [finish,setFinish]=useState("editorial");
   const [error,setError] = useState("");
   const [cleared,setCleared]=useState<string[]>(JSON.parse(localStorage.getItem("cleared-"+id)||"[]"));
   const active = jobs.filter(j=>!["COMPLETED","FAILED","CANCELLED"].includes(j.status));
@@ -130,9 +130,9 @@ export default function AnalysisPage() {
       </details>
       {transcript && <div className="panel p-4 flex flex-wrap items-center gap-3">
         <input aria-label="Topic for local AI" className="w-full" value={focus} onChange={e=>setFocus(e.target.value)} maxLength={300} placeholder="Find moments about a topic, or leave blank for general highlights"/>
-        <select aria-label="Finish" value={finish} onChange={e=>setFinish(e.target.value)}><option value="motion">Kinetic captions</option><option value="smooth">Kinetic + 60 fps (slower)</option><option value="natural">Natural</option><option value="off">Original look</option></select>
+        <select aria-label="Finish" value={finish} onChange={e=>setFinish(e.target.value)}><option value="editorial">Editorial · layered type and quotes</option><option value="motion">Kinetic captions</option><option value="smooth">Kinetic + 60 fps (slower)</option><option value="natural">Natural</option><option value="off">Original look</option></select>
         <label>New cuts · saved transcript, automatic length, no title <select value={style} onChange={e=>setStyle(e.target.value)}>
-          <option value="auto">Automatic</option><option value="impact">Punchline · 9–19s</option><option value="story">Story · 30–60s</option><option value="classic">Classic</option>
+          <option value="auto">Automatic</option><option value="podcast">Podcast · favor Q&amp;A</option><option value="impact">Punchline · 9–19s</option><option value="story">Story · 30–60s</option><option value="classic">Classic</option>
         </select></label>
         <Button disabled={active.length>0||recutStatus==="Queuing…"} onClick={async()=>{
           setRecutStatus("Queuing…");
@@ -152,8 +152,10 @@ export default function AnalysisPage() {
           const m=moments.find(x=>x.id===c.candidate_id);
           const src= `/api/data/projects/${id}/clips/${c.id}.mp4`;
           return <article key={c.id} className="panel p-4 space-y-3">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{c.settings?.caption_style||"Classic"}</div>
+            <div className="text-xs uppercase tracking-wide text-muted-foreground">{c.settings?.finish==="editorial"?(m?.overlap_group?.startsWith("v3-")?"Editorial draft · ":"Editorial · "):""}{m?.overlap_group?.includes("-podcast-")?"Podcast":c.settings?.caption_style||"Classic"}</div>
             <h3>#{m?.rank} {m?.title}</h3>
+            {c.settings?.finish==="editorial" && m?.topic && m.topic!==m.title && m.transcript_excerpt?.includes(m.topic) && (m.explanation?.includes("question and response") || /[.!।]$/.test(m.topic)) &&
+              <blockquote className="border-l-2 border-primary pl-3 font-serif italic text-lg">“{m.topic}”</blockquote>}
             <p>{c.start_time}s – {c.end_time}s · {c.status}</p>
             <p className="text-sm">{c.duration.toFixed(1)}s</p>
             <details><summary className="cursor-pointer">Transcript preview</summary>{m?.transcript_excerpt}</details>

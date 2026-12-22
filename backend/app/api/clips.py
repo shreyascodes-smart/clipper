@@ -105,6 +105,8 @@ async def create_clips_batch(payload: BatchCreate):
             if not cand or cand.project_id != payload.project_id:
                 continue
             style = payload.style
+            if style=="podcast":
+                style="story"
             if style=="auto":
                 style = "story" if cand.duration>=26 else "impact"
             look = {"caption_style":style,"reframe_mode":style} if style in ("impact","story") else {}

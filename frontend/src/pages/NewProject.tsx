@@ -73,13 +73,14 @@ export default function NewProjectPage() {
             <small className="text-muted-foreground">Local AI ranks moments by meaning. Leave blank for general highlights.</small>
           </label>
           <label className="col-span-2">Finish
-            <select name="finish"><option value="natural">Natural · light detail enhancement</option><option value="motion">Kinetic · animated captions and emphasis</option><option value="smooth">Kinetic + 60 fps · slower interpolation</option><option value="off">Original look</option></select>
+            <select name="finish"><option value="editorial">Editorial · layered type, quote reveals and inset framing</option><option value="natural">Natural · light detail enhancement</option><option value="motion">Kinetic · animated captions and emphasis</option><option value="smooth">Kinetic + 60 fps · slower interpolation</option><option value="off">Original look</option></select>
           </label>
           <label className="col-span-2">Editing style
             <select name="style" defaultValue="auto">
               <option value="auto">Automatic · match the passage</option>
               <option value="impact">Punchline · 9–19s · tight crop, gold emphasis</option>
               <option value="story">Story · 30–60s · square inset, white phrases</option>
+              <option value="podcast">Podcast · favor a question with a strong answer</option>
               <option value="classic">Classic · full frame, lower subtitles</option>
             </select>
           </label>

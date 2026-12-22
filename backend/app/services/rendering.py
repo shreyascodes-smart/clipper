@@ -312,6 +312,11 @@ def caption_ass_path(segments: List[Dict[str, Any]], out_path: Path, style: str 
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
     lines = [header]
+    if options.get("finish")=="editorial":
+        from .editorial import compose
+        lines.extend(compose(segments,exclude_before,options,_fmt_ass_time))
+        out_path.write_text("".join(lines),encoding="utf8")
+        return out_path
     if style in ("impact","story"):
         groups = []
         for seg in segments:
@@ -463,8 +468,10 @@ def render_clip(
         vf = ""
         if mode in ("impact","story","face","dynamic"):
             positions = smooth_crop_path(face_positions(source_path, start, end, .65))
+            inset = options.get("finish")=="editorial" and height>width
             square = mode=="story" and height>width
-            frame_h = width if square else height
+            frame_h = round(width*.422)*2 if inset else width if square else height
+            options = {**options,"inset":inset,"duration":dur}
             if reframe_mode in ("impact","story","auto", "dynamic") and len(positions) >= 2:
                 stride = math.ceil(len(positions)/28)
                 positions = [(t-start, x, y) for t,x,y in positions[::stride]]
@@ -472,7 +479,9 @@ def render_clip(
                 vf = dyn or crop_filter_for_reframing(src_w, src_h, width, height, mode, positions, crop_x, crop_y, use_gpu_filters)
             else:
                 vf = crop_filter_for_reframing(src_w, src_h, width, frame_h, "face", positions, crop_x, crop_y, use_gpu_filters)
-            if square:
+            if inset:
+                vf += f",eq=brightness=-0.055:contrast=1.04,pad={width}:{height}:0:(oh-ih)/2:black"
+            elif square:
                 vf += f",pad={width}:{height}:0:(oh-ih)/2:black"
             elif mode=="impact" and positions:
                 vf += f",scale={int(width*1.12)//2*2}:{int(height*1.12)//2*2},crop={width}:{height}"
@@ -486,12 +495,12 @@ def render_clip(
             rate = video.get("avg_frame_rate","0/0")
             if rate not in ("0/0", "0") and float(Fraction(rate)) < 59:
                 vf += ",tpad=stop_mode=clone:stop_duration=0.15,minterpolate=fps=60:mi_mode=mci:me_mode=bidir:me=epzs:mb_size=16:search_param=8:scd=fdiff"
-        if finish in ("natural","motion","smooth"):
+        if finish in ("natural","motion","smooth","editorial"):
             vf += ",unsharp=5:5:0.23:3:3:0,eq=contrast=1.015:saturation=1.025"
-        if burn_captions and caption_segments:
+        if (burn_captions and caption_segments) or options.get("inset"):
             _cb(35, "Building captions")
             ass_path = dirs["tmp"] / f"{clip_id}.ass"
-            caption_ass_path(caption_segments, ass_path, style=caption_style, exclude_before=start, options=options)
+            caption_ass_path((caption_segments or []) if burn_captions else [], ass_path, style=caption_style, exclude_before=start, options=options)
             vf = vf + f",subtitles={_esc_subtitles_path(ass_path)}"
 
         _cb(45, f"Encoding with {encoder}")

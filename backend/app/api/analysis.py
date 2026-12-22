@@ -46,7 +46,7 @@ async def start_analysis(project_id: str, req: Optional[SegmentRequest] = None):
 
 @router.post("/projects/{project_id}/recut")
 async def recut(project_id: str, style: str, focus: str = Body("",embed=True,max_length=300), finish: str = "natural"):
-    if style not in {"auto","impact","story","classic"}:
+    if style not in {"auto","impact","story","classic","podcast"}:
         raise HTTPException(400,"Unknown editing style")
     async with analysis_lock:
         async with async_session_factory() as session:
@@ -138,8 +138,12 @@ async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[Segm
             ids = []
             for c in candidates:
                 import hashlib
-                key = hashlib.sha256(str((options.get("finish"),c["explanation"])).encode()).hexdigest()[:16]
-                group = f"v3-{key}-{options.get('style','auto')}-{c['rank']}"
+                identity = (options.get("finish"),c["explanation"])
+                if options.get("finish")=="editorial":
+                    identity += (c.get("topic"),)
+                key = hashlib.sha256(str(identity).encode()).hexdigest()[:16]
+                version = "v4" if options.get("finish")=="editorial" else "v3"
+                group = f"{version}-{key}-{options.get('style','auto')}-{c['rank']}"
                 existing = await session.scalar(select(Candidate).where(
                     Candidate.project_id == project_id, Candidate.overlap_group == group,
                     Candidate.start_time == c["start_time"], Candidate.end_time == c["end_time"]))
@@ -188,7 +192,13 @@ async def list_candidates(project_id: str):
             select(Candidate).where(Candidate.project_id == project_id).order_by(Candidate.rank,Candidate.created_at.desc())
         )
         rows = result.scalars().all()
-    return [CandidateOut.model_validate(r) for r in rows]
+    results = [CandidateOut.model_validate(r) for r in rows]
+    from app.services.moments import takeaway
+    for row in results:
+        if "question and response" in (row.explanation or "") and row.transcript_excerpt:
+            answer = row.transcript_excerpt.removeprefix(row.hook or "").strip()
+            row.topic = takeaway(answer,row.topic)
+    return results
 
 
 @router.patch("/projects/{project_id}/candidates/{candidate_id}")

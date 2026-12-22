@@ -59,7 +59,7 @@ async def create_project(
     captions: bool = Form(True),
     file: Optional[UploadFile] = File(None),
 ):
-    if style not in ("auto","impact","story","classic"):
+    if style not in ("auto","impact","story","classic","podcast"):
         raise HTTPException(400,"Unsupported editing style")
     if language not in (None,"en","hi") or model not in (None,"tiny","base","small","medium"):
         raise HTTPException(400, "Unsupported speech model or language")

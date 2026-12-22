@@ -32,6 +32,8 @@ To run the offline acceptance checks with a short Hindi or Hinglish speech file,
 
 ## Optional NVIDIA acceleration and editing presets
 
+For interviews, choose Podcast under Editing style. It favors direct questions followed by related responses, and can return standalone moments. Speaker changes are inferred. Review the transcript before publishing a quote. Editorial uses a rounded inset on vertical exports with animated serif and sans-serif captions. The caption text comes from the saved words. For ordinary full-height vertical framing, choose Punchline with Natural instead. The Analysis page can apply these choices to an existing transcript.
+
 For local contextual ranking, run this once from the repository root after installing backend requirements.
 
     .venv\Scripts\python -c "from huggingface_hub import snapshot_download; snapshot_download('Xenova/paraphrase-multilingual-MiniLM-L12-v2', allow_patterns=['tokenizer.json','onnx/model_quantized.onnx'])"

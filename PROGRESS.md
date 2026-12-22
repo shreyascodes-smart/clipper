@@ -41,6 +41,12 @@ Final check on the installed system
 
 ### Phase 2A
 
+#### Editorial and podcast update
+
+- Editorial uses the two additional local references for an inset frame, staggered serif headlines, short sans-serif lines, italic tails and timed emphasis on verbatim transcript text. No third-party footage or fonts are bundled.
+- Podcast favors direct questions with related answers. It falls back to standalone moments. It infers the exchange from words and timing without confirming speaker identity. Test with python -m pytest backend/test_editorial.py.
+- Reviewed real interview cuts. First drafts misclassified tag questions and exposed a strip below the mask. Added direct-question checks and a single inverse clip for the inset.
+
 - Local multilingual MiniLM scores sentence windows against the requested topic and editorial examples. Similar passages are suppressed. Ranked Moments shows component estimates and the selection rationale. Model setup and fallback behavior are in SETUP_WINDOWS.md.
 - Natural adds mild detail and contrast. Kinetic adds animated lettering and drawn emphasis for the selected sentence in Story and Punchline. Smooth adds optional FFmpeg motion interpolation. These are procedural graphics. No cloud video generator is connected.
 - The frontend build passed. A real 113-minute interview recut produced three new MP4s. The first selection at 3278.14s addressed training with low motivation. Reviewed its caption placement. The 720p interpolation test exceeded the original 180s check window. Use TEST_SMOOTH=1 for the slower check and TEST_CONTEXT=1 to require the local encoder.

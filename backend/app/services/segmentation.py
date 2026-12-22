@@ -165,7 +165,9 @@ def generate_candidates(
     # Compare full passages ending at pauses or sentence boundaries.
     span = sentences[-1]["end"] - sentences[0]["start"]
     if not custom:
-        if style == "story":
+        if style == "podcast":
+            min_duration = min(17, span*.7)
+        elif style == "story":
             min_duration = min(30, span*.8)
         elif style == "impact":
             min_duration,max_duration = min(9,span*.7),19
@@ -180,7 +182,7 @@ def generate_candidates(
         start = first["start"]
         opening = first["text"]
         imperative = bool(commands.search(opening))
-        question = opening.endswith("?")
+        question = opening.endswith(("?", "？"))
         incomplete = bool(weak.search(opening)) or len(opening.split())<3
         base, factors = score_candidate(sentences,i,start,first["end"],weights,scene_times)
         energy, nwords, silence = 0,0,0
@@ -262,13 +264,28 @@ def generate_candidates(
                         dur = end-start
                         passage = " ".join(parts[:-1]+[_finalize(last["words"][:k])["text"]])
                         break
-            cands.append(dict(start_time=round(start,3),end_time=round(end,3),duration=round(dur,3),
+            direct = re.match(r"^(?:(?:so|and|but|then)[, ]+)?(?:what|why|how|when|where|who|which|can|could|would|do|does|did|should|is|are|will|क्या|कैसे|क्यों|कब|आप|तुम|kaise|kya|kyun)\b",opening,re.I)
+            tag = re.search(r"\b(?:right|ok|okay|you know|isn't it|है ना)\?$",opening,re.I)
+            self_talk = re.match(r"^(?:why|how|what|when) (?:can'?t|can|should|do|am|did|would) i\b",opening,re.I)
+            exchange = (question and bool(direct) and not tag and not self_talk and j>i and 4<=first["word_count"]<=26
+                        and first["end"]-start<=10 and sentences[i+1]["start"]-first["end"]<2.5
+                        and not parts[1].endswith("?") and nwords-first["word_count"]>=16
+                        and closed and first["end"]-start<dur*.42)
+            cands.append(dict(exchange=exchange, start_time=round(start,3),end_time=round(end,3),duration=round(dur,3),
                 score=score,title=opening[:78],hook=opening,explanation=" · ".join(reasons),
                 transcript_excerpt=passage,factor_scores={**vars(factors),"payoff":float(bool(payoff)),
                 "ending":float(complete),"pacing":fit},source_sentence_index=i,last_sentence=j))
 
     from .moments import rerank
     rerank(cands, sentences, focus.strip())
+    for c in cands:
+        if c.pop("exchange") and style in ("auto","podcast"):
+            relevance = c["factor_scores"].get("Answer relevance", 30)
+            if relevance >= 18:
+                addressed = bool(re.search(r"\b(you|your|आप|तुम|aap|tum)\b",c["hook"],re.I))
+                bonus = (13+9*addressed if style=="podcast" else 3) + min(4,relevance/10)
+                c["score"] = round(c["score"]+(100-c["score"])*bonus/40,1)
+                c["explanation"] += " · question and response"
     cands = [c for c in cands if c["score"] >= min_score]
     cands.sort(key=lambda c: -c["score"])
     selected: List[Dict[str, Any]] = []
