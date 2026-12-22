@@ -32,6 +32,12 @@ To run the offline acceptance checks with a short Hindi or Hinglish speech file,
 
 ## Optional NVIDIA acceleration and editing presets
 
+For local contextual ranking, run this once from the repository root after installing backend requirements.
+
+    .venv\Scripts\python -c "from huggingface_hub import snapshot_download; snapshot_download('Xenova/paraphrase-multilingual-MiniLM-L12-v2', allow_patterns=['tokenizer.json','onnx/model_quantized.onnx'])"
+
+The app loads cached weights only. Missing weights trigger rules-only ranking. Enter a topic in New Project or Analysis to steer semantic matching. Use the separate count, duration and style controls for constraints. Scores are editorial estimates. Kinetic emphasis applies to Punchline and Story captions. Smooth uses CPU motion interpolation and may be slow or show artifacts. Natural applies mild sharpening and color adjustment without interpolation.
+
 For a compatible NVIDIA card and driver, run `.venv\Scripts\python.exe -m pip install -r backend/requirements-gpu.txt` from the repository root, then restart the launcher. The optional libraries are large. Choose automatic device selection, Fast model and Fast decoding for throughput. If a saved preference selects medium, switch the model back to Fast. The first use may need to download model weights. Automatic mode can fall back to CPU.
 
 Leave target seconds empty for preset durations. Punchline targets 9-19 seconds with gold emphasis. Story targets 30-60 seconds with white phrases. On Analysis, recut a completed transcript to create additional clips without replacing the original exports. The theme toggle saves the preference in this browser.

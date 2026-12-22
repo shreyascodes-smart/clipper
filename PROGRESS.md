@@ -39,6 +39,13 @@ Final check on the installed system
 
 ## Reference presets and processing update
 
+### Phase 2A
+
+- Local multilingual MiniLM scores sentence windows against the requested topic and editorial examples. Similar passages are suppressed. Ranked Moments shows component estimates and the selection rationale. Model setup and fallback behavior are in SETUP_WINDOWS.md.
+- Natural adds mild detail and contrast. Kinetic adds animated lettering and drawn emphasis for the selected sentence in Story and Punchline. Smooth adds optional FFmpeg motion interpolation. These are procedural graphics. No cloud video generator is connected.
+- The frontend build passed. A real 113-minute interview recut produced three new MP4s. The first selection at 3278.14s addressed training with low motivation. Reviewed its caption placement. The 720p interpolation test exceeded the original 180s check window. Use TEST_SMOOTH=1 for the slower check and TEST_CONTEXT=1 to require the local encoder.
+- Includes the pending YouTube transfer changes. Live download improvement remains unmeasured.
+
 - Added light and dark form colors, saved theme, Punchline and Story presets, and transcript recuts. Ranked sentence windows favor a strong opening, development and a complete ending. Ranking remains heuristic.
 - Same 622.55s English recording with base took 105.02s on CPU and 22.82s with fast GPU transcription on the local RTX 4050. The GPU run including two 1080p exports took about 62s. Performance depends on hardware, model and cache state.
 - The full interview recut picked 546.49-558.62s for the first Punchline and 369.33-417.63s for the first Story. Original exports retained. Native dropdown appearance still needs visual verification in both themes.

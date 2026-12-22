@@ -340,7 +340,19 @@ def caption_ass_path(segments: List[Dict[str, Any]], out_path: Path, style: str 
                     ink = color("highlight","&H0029B6FF")
             y = 1920-min(1520,max(80,int(options.get("marginv",960))))
             tags = "{\\pos(540,"+str(y)+")\\c"+ink+"&\\fad(25,32)"+("\\i1" if style=="impact" else "")+"}"
-            lines.append(f"Dialogue: 0,{_fmt_ass_time(a)},{_fmt_ass_time(b)},Default,,0,0,0,,{tags}{phrase}\n")
+            if options.get("finish") in ("motion","smooth"):
+                featured = len(phrase)>=4 and phrase.casefold() in options.get("emphasis","").casefold()
+                rise = min(145,max(45,int((b-a)*450)))
+                peak = 109 if featured else 102
+                tags = (rf"{{\an5\move(540,{y+16},540,{y},0,{rise})\c{ink}&\fad(28,36)"
+                        rf"\fscx92\fscy92\blur1.6\t(0,{rise},\blur0\fscx{peak}\fscy{peak})"
+                        rf"\t({rise},{rise+95},\fscx100\fscy100)" + (r"\i1" if style=="impact" else "")+"}")
+                if featured:
+                    length = min(370,19*len(phrase))
+                    stroke = (rf"{{\an5\pos(540,{y+56})\p1\bord0\shad0\c&H29B6FF&\fad(20,45)"
+                              rf"\fscx0\t(0,{rise},\fscx100)}}m 0 0 l {length*2} 0 {length*2-10} 5 0 7")
+                    lines.append(f"Dialogue: 0,{_fmt_ass_time(a)},{_fmt_ass_time(b)},Default,,0,0,0,,{stroke}\n")
+            lines.append(f"Dialogue: 1,{_fmt_ass_time(a)},{_fmt_ass_time(b)},Default,,0,0,0,,{tags}{phrase}\n")
         out_path.write_text("".join(lines),encoding="utf8")
         return out_path
     for index, seg in enumerate(segments):
@@ -468,6 +480,14 @@ def render_clip(
         else:
             vf = crop_filter_for_reframing(src_w, src_h, width, height, mode, None, crop_x, crop_y, use_gpu_filters)
 
+        finish = options.get("finish")
+        if finish == "smooth":
+            from fractions import Fraction
+            rate = video.get("avg_frame_rate","0/0")
+            if rate not in ("0/0", "0") and float(Fraction(rate)) < 59:
+                vf += ",tpad=stop_mode=clone:stop_duration=0.15,minterpolate=fps=60:mi_mode=mci:me_mode=bidir:me=epzs:mb_size=16:search_param=8:scd=fdiff"
+        if finish in ("natural","motion","smooth"):
+            vf += ",unsharp=5:5:0.23:3:3:0,eq=contrast=1.015:saturation=1.025"
         if burn_captions and caption_segments:
             _cb(35, "Building captions")
             ass_path = dirs["tmp"] / f"{clip_id}.ass"

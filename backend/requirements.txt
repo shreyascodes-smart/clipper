@@ -11,6 +11,9 @@ opencv-python==4.12.0.88
 edge-tts
 pyttsx3
 yt-dlp
+onnxruntime
+tokenizers
+huggingface-hub
 httpx
 psutil==7.2.2
 websockets==17.4

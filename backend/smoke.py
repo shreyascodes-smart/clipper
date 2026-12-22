@@ -5,11 +5,12 @@ from fastapi.testclient import TestClient
 from app.main import app
 with TestClient(app) as c:
     src=Path(sys.argv[1] if len(sys.argv)>1 else "../test-data/speech-test.mp4")
-    r=c.post("/api/projects",data={"name":"Smoke","resolution":"720","intro":"true"},files={"file":("speech sample.mp4",src.read_bytes())})
+    smooth = os.environ.get("TEST_SMOOTH") == "1"
+    r=c.post("/api/projects",data={"name":"Smoke","resolution":"720","intro":"true","finish":"smooth" if smooth else "motion","focus":"discipline","count":"1","style":"impact"},files={"file":("speech sample.mp4",src.read_bytes())})
     print("CHECK",r.text[:250],os.environ["DATA_DIR"])
     pid=r.json()["id"]
     last=None
-    for i in range(180):
+    for i in range(600 if smooth else 180):
         time.sleep(1)
         jobs=c.get("/api/jobs?project_id="+pid).json()
         state=[(j["type"],j["status"],j["error"]) for j in jobs]
@@ -19,6 +20,9 @@ with TestClient(app) as c:
         if len(jobs)>=3 and all(j["status"]=="COMPLETED" for j in jobs):break
     clips=c.get("/api/clips?project_id="+pid).json()
     assert clips and all(x["status"]=="rendered" for x in clips),last
+    if os.environ.get("TEST_CONTEXT") == "1":
+        assert "Topic match" in c.get(f"/api/projects/{pid}/candidates").json()[0]["factor_scores"]
+    assert clips[0]["fps"] == (60 if smooth else 30)
     assert c.get(f"/api/projects/{pid}/downloads").content.startswith(b"PK")
     for clip in clips:
         assert b"-->" in c.get(f"/api/data/projects/{pid}/clips/{clip['id']}.srt").content

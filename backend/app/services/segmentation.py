@@ -155,7 +155,7 @@ def generate_candidates(
     min_score: float = 50.0,
     max_candidates: int = 10,
     weights: Optional[Dict[str, int]] = None,
-    style: str = "auto", custom: bool = False,
+    style: str = "auto", custom: bool = False, focus: str = "",
 ) -> List[Dict[str, Any]]:
     weights = weights or DEFAULT_WEIGHTS
     sentences = _sentences_from_words(words)
@@ -247,8 +247,6 @@ def generate_candidates(
                      + min(6,energy/max(1,nwords)*45) - 15*incomplete - 20*silence/dur
                      - 8*(len(tail.split())<3) - 12*(not payoff and not complete))
             score = round(100*max(0,score)**2/(max(0,score)**2+70**2),1)
-            if score<min_score:
-                continue
             reasons = ["direct challenge" if imperative else "opening question" if question else "opening statement"]
             if arc: reasons.append("struggle to lesson")
             if challenge: reasons.append("repeated call to action")
@@ -267,13 +265,22 @@ def generate_candidates(
             cands.append(dict(start_time=round(start,3),end_time=round(end,3),duration=round(dur,3),
                 score=score,title=opening[:78],hook=opening,explanation=" · ".join(reasons),
                 transcript_excerpt=passage,factor_scores={**vars(factors),"payoff":float(bool(payoff)),
-                "ending":float(complete),"pacing":fit},source_sentence_index=i))
+                "ending":float(complete),"pacing":fit},source_sentence_index=i,last_sentence=j))
 
+    from .moments import rerank
+    rerank(cands, sentences, focus.strip())
+    cands = [c for c in cands if c["score"] >= min_score]
     cands.sort(key=lambda c: -c["score"])
     selected: List[Dict[str, Any]] = []
     for c in cands:
         overlap = False
         for s in selected:
+            if "_vector" in c:
+                import numpy as np
+                a,b = c["_vector"],s["_vector"]
+                if a @ b > .88 * np.linalg.norm(a) * np.linalg.norm(b):
+                    overlap = True
+                    break
             if _overlaps(c, s) or _jaccard(c["transcript_excerpt"], s["transcript_excerpt"]) > 0.55:
                 overlap = True
                 break
@@ -283,6 +290,7 @@ def generate_candidates(
             break
 
     for i, c in enumerate(selected):
+        c.pop("_vector",None)
         c["rank"] = i + 1
         c["overlap_group"] = f"group-{i + 1}"
     return selected

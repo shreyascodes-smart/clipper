@@ -68,6 +68,13 @@ export default function NewProjectPage() {
         </div>
         <p>{file?.name || "Drop a video here"}</p>
         <div className="grid grid-cols-2 gap-4">
+          <label className="col-span-2">What should the clips be about?
+            <input name="focus" maxLength={300} className="block w-full mt-2" placeholder="Try overcoming fear or building discipline"/>
+            <small className="text-muted-foreground">Local AI ranks moments by meaning. Leave blank for general highlights.</small>
+          </label>
+          <label className="col-span-2">Finish
+            <select name="finish"><option value="natural">Natural · light detail enhancement</option><option value="motion">Kinetic · animated captions and emphasis</option><option value="smooth">Kinetic + 60 fps · slower interpolation</option><option value="off">Original look</option></select>
+          </label>
           <label className="col-span-2">Editing style
             <select name="style" defaultValue="auto">
               <option value="auto">Automatic · match the passage</option>

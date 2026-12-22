@@ -46,6 +46,7 @@ class ClipOut(BaseModel):
 
 
 class BatchCreate(BaseModel):
+    finish: str = "natural"
     style: str = "auto"
     intro: bool = False
     captions: bool = True
@@ -107,6 +108,7 @@ async def create_clips_batch(payload: BatchCreate):
             if style=="auto":
                 style = "story" if cand.duration>=26 else "impact"
             look = {"caption_style":style,"reframe_mode":style} if style in ("impact","story") else {}
+            look["emphasis"] = cand.topic or ""
             clip = Clip(
                 id=uuid.uuid4().hex,
                 project_id=payload.project_id,
@@ -116,9 +118,9 @@ async def create_clips_batch(payload: BatchCreate):
                 duration=round(cand.end_time - cand.start_time, 3),
                 width=payload.width,
                 height=payload.height,
-                fps=payload.fps,
+                fps=60 if payload.finish=="smooth" else payload.fps,
                 status="pending",
-                settings={**look,"burn_captions": payload.captions, "intro": payload.intro},
+                settings={**look,"finish":payload.finish,"burn_captions": payload.captions, "intro": payload.intro},
             )
             session.add(clip)
             await session.flush()

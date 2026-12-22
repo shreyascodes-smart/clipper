@@ -96,6 +96,8 @@ export default function RankedMomentsPage() {
                   <span className="ml-auto font-mono text-sm">{c.score.toFixed(0)}/100</span>
                 </div>
                 <div className="font-semibold">{c.title}</div>
+                <p className="text-sm text-muted-foreground break-words">{c.explanation}</p>
+                <div className="flex flex-wrap gap-2 my-2">{Object.entries(c.factor_scores||{}).filter(([k])=>/^[A-Z]/.test(k)).map(([k,v])=><span className="rounded bg-secondary px-2 py-1 text-xs" key={k}>{k} {v}/100</span>)}</div>
                 {c.hook && <div className="text-sm text-muted-foreground italic">“{c.hook}”</div>}
                 <div className="text-xs text-muted-foreground mt-2">{c.topic || "General"} • {c.tone || ""}</div>
               </div>

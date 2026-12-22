@@ -4,7 +4,7 @@ import uuid
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Body
 from sqlalchemy import select
 
 from app.core.config import get_settings
@@ -45,7 +45,7 @@ async def start_analysis(project_id: str, req: Optional[SegmentRequest] = None):
 
 
 @router.post("/projects/{project_id}/recut")
-async def recut(project_id: str, style: str):
+async def recut(project_id: str, style: str, focus: str = Body("",embed=True,max_length=300), finish: str = "natural"):
     if style not in {"auto","impact","story","classic"}:
         raise HTTPException(400,"Unknown editing style")
     async with analysis_lock:
@@ -56,11 +56,11 @@ async def recut(project_id: str, style: str):
         for job in await job_manager.list_by_project(project_id):
             if job.status not in (JobStatus.COMPLETED,JobStatus.FAILED,JobStatus.CANCELLED):
                 raise HTTPException(409,"Wait for the current batch to finish")
-        job = await job_manager.create(uuid.uuid4().hex,"ANALYZE",project_id=project_id,result={"recut":style})
+        job = await job_manager.create(uuid.uuid4().hex,"ANALYZE",project_id=project_id,result={"recut":style,"focus":focus,"finish":finish})
         return {"job_id":job.id}
 
 
-async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[SegmentRequest] = None, recut_style=None):
+async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[SegmentRequest] = None, recut_style=None, edits=None):
     loop = asyncio.get_event_loop()
     try:
         await job_manager.update_progress(job_id, status="ANALYZING" if recut_style else "TRANSCRIBING", progress=10, message="Reusing saved words" if recut_style else "Transcribing audio")
@@ -69,7 +69,7 @@ async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[Segm
         options = (project.manifest or {}).get("options", {})
         if recut_style:
             import json
-            options = {**options,"style":recut_style,"duration":None,"intro":False}
+            options = {**options,**(edits or {}),"style":recut_style,"duration":None,"intro":False}
             saved = project_dir(project_id)/"transcripts"/"words.json"
             result = await asyncio.to_thread(lambda: json.loads(saved.read_text(encoding="utf8")))
         else:
@@ -127,6 +127,7 @@ async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[Segm
             min_score=(req.min_score if req else 0.0),
             max_candidates=(req.max_candidates if req else max(10, count)),
             weights=weights,
+            focus=options.get("focus",""),
             style=options.get("style","auto"), custom=bool(target or req),
         )
         async with async_session_factory() as session:
@@ -136,7 +137,9 @@ async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[Segm
                 return
             ids = []
             for c in candidates:
-                group = f"v2-{options.get('style','auto')}-{c['rank']}"
+                import hashlib
+                key = hashlib.sha256(str((options.get("finish"),c["explanation"])).encode()).hexdigest()[:16]
+                group = f"v3-{key}-{options.get('style','auto')}-{c['rank']}"
                 existing = await session.scalar(select(Candidate).where(
                     Candidate.project_id == project_id, Candidate.overlap_group == group,
                     Candidate.start_time == c["start_time"], Candidate.end_time == c["end_time"]))
@@ -169,6 +172,7 @@ async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[Segm
         long = short * 16 // 9
         width, height = {"9:16": (short,long), "16:9": (long,short), "1:1": (short,short)}[options.get("aspect","9:16")]
         await create_clips_batch(BatchCreate(project_id=project_id, candidate_ids=ids[:count],
+            finish=options.get("finish","natural"),
             width=width, height=height, style=options.get("style","auto"), intro=options.get("intro",False), captions=options.get("captions", True)))
         await job_manager.update_progress(job_id, status="COMPLETED", progress=100, message="Analysis complete")
     except Exception as exc:  # noqa
@@ -181,7 +185,7 @@ async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[Segm
 async def list_candidates(project_id: str):
     async with async_session_factory() as session:
         result = await session.execute(
-            select(Candidate).where(Candidate.project_id == project_id).order_by(Candidate.rank)
+            select(Candidate).where(Candidate.project_id == project_id).order_by(Candidate.rank,Candidate.created_at.desc())
         )
         rows = result.scalars().all()
     return [CandidateOut.model_validate(r) for r in rows]

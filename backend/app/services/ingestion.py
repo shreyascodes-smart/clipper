@@ -115,7 +115,7 @@ def _eval_fps(rate: str) -> float:
         return 0.0
 
 
-def download_youtube(url: str, dest_dir: Path, report=None) -> Dict[str, Any]:
+def download_youtube(url: str, dest_dir: Path, report=None, resolution=1080) -> Dict[str, Any]:
     """Download via yt-dlp with exponential-backoff retries and optimized settings."""
     import json
     import time
@@ -123,22 +123,22 @@ def download_youtube(url: str, dest_dir: Path, report=None) -> Dict[str, Any]:
     dest_dir.mkdir(parents=True, exist_ok=True)
     out_tmpl = str(dest_dir / "%(id)s.%(ext)s")
     
-    # Optimized for speed: concurrent fragments, prefer 720p for faster downloads
+    height = "720" if resolution == 720 else "1080"
     cmd = [
         __import__("sys").executable, "-m", "yt_dlp",
         "--no-playlist", "--js-runtimes", "node",
-        "-f", settings.YTDLP_FORMAT,
+        "-f", settings.YTDLP_FORMAT.replace("{height}", height),
         "--merge-output-format", "mp4",
         # Speed optimizations
-        "--concurrent-fragments", "4",  # Download 4 fragments at once
-        "--buffer-size", "16K",  # Larger buffer
+        "--concurrent-fragments", "8",
+        "--buffer-size", "256K",
         "--socket-timeout", "20",
         # Throttle settings for reliability
         "--throttled-rate", "100K",  # Minimum rate before considering throttled
         # Progress and error handling
         "--no-warnings",
         "--progress", "--progress-delta", "1",
-        "--progress-template", "download:CLIP %(progress._percent_str)s %(progress._eta_str)s",
+        "--progress-template", "download:CLIP %(progress._percent_str)s|%(progress._eta_str)s|%(progress.speed)s",
         "--newline",  # Progress on new lines for better parsing
         "-o", out_tmpl,
         url,
@@ -156,7 +156,12 @@ def download_youtube(url: str, dest_dir: Path, report=None) -> Dict[str, Any]:
             try:
                 for line in child.stdout:
                     if line.startswith("CLIP ") and report:
-                        report("Downloading stream " + line[5:].strip().replace("% ", "% · ETA "))
+                        percent, eta, speed = line[5:].strip().split("|", 2)
+                        try:
+                            rate = f" · {float(speed) * 8 / 1e6:.1f} Mbps"
+                        except ValueError:
+                            rate = ""
+                        report(f"Downloading stream {percent.strip()}{rate} · ETA {eta.strip()}")
                     elif not line.startswith("CLIP "):
                         tail.append(line.strip())
             except BaseException:

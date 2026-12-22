@@ -85,7 +85,7 @@ async def _dispatch(job) -> None:
             # Use transcription semaphore for ANALYZE jobs (they include Whisper transcription)
             async with _transcription_semaphore:
                 from app.api.analysis import run_analysis_pipeline
-                await run_analysis_pipeline(job_id, job.project_id, recut_style=(job.result or {}).get("recut"))
+                await run_analysis_pipeline(job_id, job.project_id, recut_style=(job.result or {}).get("recut"), edits=job.result)
         elif job.type == "RENDER_CLIP":
             async with _render_semaphore:
                 await _handle_render_clip(job, job_id)
@@ -125,7 +125,8 @@ async def _handle_ingest(job, job_id: str) -> None:
         if job_id in job_manager.cancelled:
             raise InterruptedError("Download cancelled")
         asyncio.run_coroutine_threadsafe(job_manager.update_progress(job_id,message=message),loop).result()
-    info = await loop.run_in_executor(None, _ingest_sync, project_id, params.get("source_path"), project.source_url, report)
+    resolution = (params.get("options") or {}).get("resolution", 1080)
+    info = await loop.run_in_executor(None, _ingest_sync, project_id, params.get("source_path"), project.source_url, report, resolution)
     if job_id in job_manager.cancelled:
         return
     async with async_session_factory() as session:
@@ -156,7 +157,7 @@ async def _handle_ingest(job, job_id: str) -> None:
             await job_manager.update_progress(job_id, status=JobStatus.FAILED, error=info.get("error", "ingestion failed"))
 
 
-def _ingest_sync(project_id: str, saved_source_path: Optional[str], source_url: Optional[str], report=None) -> Dict[str, Any]:
+def _ingest_sync(project_id: str, saved_source_path: Optional[str], source_url: Optional[str], report=None, resolution=1080) -> Dict[str, Any]:
     """Synchronous ingestion helper (runs in executor). Handles uploaded files and YouTube URLs."""
     from app.services.ingestion import download_youtube, probe
     if saved_source_path:
@@ -181,7 +182,7 @@ def _ingest_sync(project_id: str, saved_source_path: Optional[str], source_url: 
         try:
             if not settings.YTDLP_ENABLED:
                 return {"ok": False,"error": "YouTube ingestion is disabled in settings"}
-            info = download_youtube(clean,ensure_project_dirs(project_id)["source"],report)
+            info = download_youtube(clean,ensure_project_dirs(project_id)["source"],report,resolution)
             info["ok"] = True
             return info
         except Exception as exc:

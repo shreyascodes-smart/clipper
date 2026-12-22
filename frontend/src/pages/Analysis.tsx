@@ -15,6 +15,8 @@ export default function AnalysisPage() {
   const [moments,setMoments] = useState<any[]>([]);
   const [style,setStyle]=useState("auto");
   const [recutStatus,setRecutStatus]=useState("");
+  const [focus,setFocus]=useState("");
+  const [finish,setFinish]=useState("motion");
   const [error,setError] = useState("");
   const [cleared,setCleared]=useState<string[]>(JSON.parse(localStorage.getItem("cleared-"+id)||"[]"));
   const active = jobs.filter(j=>!["COMPLETED","FAILED","CANCELLED"].includes(j.status));
@@ -127,13 +129,15 @@ export default function AnalysisPage() {
         </div>)}
       </details>
       {transcript && <div className="panel p-4 flex flex-wrap items-center gap-3">
+        <input aria-label="Topic for local AI" className="w-full" value={focus} onChange={e=>setFocus(e.target.value)} maxLength={300} placeholder="Find moments about a topic, or leave blank for general highlights"/>
+        <select aria-label="Finish" value={finish} onChange={e=>setFinish(e.target.value)}><option value="motion">Kinetic captions</option><option value="smooth">Kinetic + 60 fps (slower)</option><option value="natural">Natural</option><option value="off">Original look</option></select>
         <label>New cuts · saved transcript, automatic length, no title <select value={style} onChange={e=>setStyle(e.target.value)}>
           <option value="auto">Automatic</option><option value="impact">Punchline · 9–19s</option><option value="story">Story · 30–60s</option><option value="classic">Classic</option>
         </select></label>
         <Button disabled={active.length>0||recutStatus==="Queuing…"} onClick={async()=>{
           setRecutStatus("Queuing…");
           try {
-            const response=await fetch("/api/projects/"+id+"/recut?style="+style,{method:"POST"});
+            const response=await fetch("/api/projects/"+id+"/recut?style="+style+"&finish="+finish,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({focus})});
             if(!response.ok)throw Error((await response.json()).detail||"Could not queue cuts");
             setRecutStatus("Queued · existing clips are kept. Identical cuts are reused.");
           }catch(e){setRecutStatus(String(e))}

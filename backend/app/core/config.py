@@ -38,7 +38,8 @@ class Settings(BaseSettings):
 
     # --- YouTube ingestion (yt-dlp optimized) ---
     YTDLP_ENABLED: bool = True
-    YTDLP_FORMAT: str = "bestvideo[height<=1080]+bestaudio/best[height<=1080]"  # Limit to 1080p for speed
+    YTDLP_FORMAT: str = ("bestvideo[height<={height}][format_note!*=?Premium]+bestaudio/"
+                         "bestvideo[height<={height}]+bestaudio/best[height<={height}]")
     YTDLP_MAX_RETRIES: int = 5  # More retries for reliability
     YTDLP_RETRY_BASE_DELAY: float = 1.0  # Faster retry
 
