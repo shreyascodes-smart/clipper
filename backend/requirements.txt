@@ -12,6 +12,7 @@ edge-tts
 pyttsx3
 yt-dlp
 onnxruntime
+Pillow
 tokenizers
 huggingface-hub
 httpx

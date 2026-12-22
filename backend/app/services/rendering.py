@@ -312,7 +312,7 @@ def caption_ass_path(segments: List[Dict[str, Any]], out_path: Path, style: str 
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
     lines = [header]
-    if options.get("finish")=="editorial":
+    if options.get("finish") in ("editorial","cinema","cinema-dry"):
         from .editorial import compose
         lines.extend(compose(segments,exclude_before,options,_fmt_ass_time))
         out_path.write_text("".join(lines),encoding="utf8")
@@ -435,6 +435,10 @@ def render_clip(
                 raise RuntimeError(err[-800:])
             return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
     render_start = time.time()
+    workspace = None
+    cinematic = options.get("finish") in ("cinema","cinema-dry")
+    if cinematic:
+        options = {**options,"burn_captions":burn_captions,"sound_design":options["finish"]=="cinema"}
     
     dirs = ensure_project_dirs(project_id)
     out_path = dirs["clips"] / f"{clip_id}.mp4"
@@ -468,7 +472,7 @@ def render_clip(
         vf = ""
         if mode in ("impact","story","face","dynamic"):
             positions = smooth_crop_path(face_positions(source_path, start, end, .65))
-            inset = options.get("finish")=="editorial" and height>width
+            inset = (cinematic or options.get("finish")=="editorial") and height>width
             square = mode=="story" and height>width
             frame_h = round(width*.422)*2 if inset else width if square else height
             options = {**options,"inset":inset,"duration":dur}
@@ -495,7 +499,7 @@ def render_clip(
             rate = video.get("avg_frame_rate","0/0")
             if rate not in ("0/0", "0") and float(Fraction(rate)) < 59:
                 vf += ",tpad=stop_mode=clone:stop_duration=0.15,minterpolate=fps=60:mi_mode=mci:me_mode=bidir:me=epzs:mb_size=16:search_param=8:scd=fdiff"
-        if finish in ("natural","motion","smooth","editorial"):
+        if cinematic or finish in ("natural","motion","smooth","editorial"):
             vf += ",unsharp=5:5:0.23:3:3:0,eq=contrast=1.015:saturation=1.025"
         if (burn_captions and caption_segments) or options.get("inset"):
             _cb(35, "Building captions")
@@ -503,6 +507,16 @@ def render_clip(
             caption_ass_path((caption_segments or []) if burn_captions else [], ass_path, style=caption_style, exclude_before=start, options=options)
             vf = vf + f",subtitles={_esc_subtitles_path(ass_path)}"
 
+        graph = ["-vf",vf]
+        audio_fx = ["-af", f"afade=t=in:st=0:d=0.3,afade=t=out:st={max(0.1,dur-.3)}:d=0.3"]
+        if cinematic:
+            import tempfile
+            from .cinema import compose_graph
+            _cb(40,"Composing cutaways and depth titles")
+            workspace = tempfile.TemporaryDirectory(dir=dirs["tmp"])
+            graph = compose_graph(Path(settings.DATA_DIR)/"cinema",Path(workspace.name),
+                                  caption_segments,start,dur,width,height,vf,options,settings.FFMPEG_BIN,cancelled)
+            audio_fx = []
         _cb(45, f"Encoding with {encoder}")
         cmd = [
             settings.FFMPEG_BIN, "-y", "-v", "error", "-stats",
@@ -514,8 +528,8 @@ def render_clip(
         
         cmd.extend([
             "-i", str(source_path),
+            *graph,
             "-t", str(dur),
-            "-vf", vf,
             "-c:v", encoder,
         ])
         cmd.extend(enc_opts)
@@ -524,7 +538,7 @@ def render_clip(
             "-r", str(fps),
             "-pix_fmt", "yuv420p",
             "-movflags", "+faststart",
-            "-af", f"afade=t=in:st=0:d=0.3,afade=t=out:st={max(0.1, dur - 0.3)}:d=0.3",
+            *audio_fx,
             str(tmp_path)
         ])
 
@@ -549,20 +563,19 @@ def render_clip(
                 
                 # Rebuild command with software encoder
                 encoder_fallback, enc_opts_fallback, _ = "libx264", ["-preset", "fast", "-crf", "23"], False
-                vf_fallback = vf
                 cmd_fallback = [
                     settings.FFMPEG_BIN, "-y", "-v", "error", "-stats",
                     "-ss", str(start),
                     "-i", str(source_path),
+                    *graph,
                     "-t", str(dur),
-                    "-vf", vf_fallback,
                     "-c:v", encoder_fallback,
                 ] + enc_opts_fallback + [
                     "-c:a", "aac", "-b:a", settings.DEFAULT_AUDIO_BITRATE,
                     "-r", str(fps),
                     "-pix_fmt", "yuv420p",
                     "-movflags", "+faststart",
-                    "-af", f"afade=t=in:st=0:d=0.3,afade=t=out:st={max(0.1, dur - 0.3)}:d=0.3",
+                    *audio_fx,
                     str(tmp_path)
                 ]
                 
@@ -626,6 +639,9 @@ def render_clip(
     except Exception as exc:  # noqa
         logger.exception("render.failed", extra={"clip_id": clip_id})
         return RenderResult(ok=False, error=str(exc))
+    finally:
+        if workspace:
+            workspace.cleanup()
 
 
 def _verify(probe_info: Dict[str, Any], width: int, height: int, expected_dur: float) -> bool:

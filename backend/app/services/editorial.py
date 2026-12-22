@@ -73,6 +73,17 @@ def compose(segments, start, options, stamp):
             draw(a,b,r"\an5\pos(540,1234)\p1\bord0\shad0\c&HACD8EF&\fscx0\t(0,280,\fscx100)\fad(60,90)",
                  "m 0 0 l 144 0 144 3 0 3")
         line(a,b,lead.upper(),913,"Arial Black",60,r"\b1",3)
+        number = re.fullmatch(r"(\d{1,4})(%?)",hero)
+        cinema = options.get("finish") in ("cinema","cinema-dry")
+        if cinema and number and b-reveal>.6 and int(number[1])>4:
+            for tick in range(8):
+                value = round(int(number[1])*(1-(1-tick/7)**3))
+                draw(reveal+tick*.05,reveal+(tick+1)*.05,
+                     rf"\an5\pos(540,1034)\fn{serif}\fs205\b0\bord0\shad2",str(value)+number[2])
+            reveal += .4
         line(reveal,b,hero.upper(),1034,serif,234 if featured else 194)
+        if cinema and featured and b-a>.5:
+            draw(a,b,r"\an7\pos(322,1210)\p1\bord0\shad0\c&HA9DAFF&\clip(320,1180,321,1250)\t(0,380,\clip(320,1180,780,1250))\fad(20,85)",
+                 "m 0 18 b 115 -2 299 -4 436 9 b 285 4 145 7 0 25 l 0 18")
         line(min(a+.34,g[k+1][0]) if tail else a,b,tail,1154,"Times New Roman",99,r"\i1")
     return events

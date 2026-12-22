@@ -139,7 +139,7 @@ async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[Segm
             for c in candidates:
                 import hashlib
                 identity = (options.get("finish"),c["explanation"])
-                if options.get("finish")=="editorial":
+                if options.get("finish") in ("editorial","cinema","cinema-dry"):
                     identity += (c.get("topic"),)
                 key = hashlib.sha256(str(identity).encode()).hexdigest()[:16]
                 version = "v4" if options.get("finish")=="editorial" else "v3"

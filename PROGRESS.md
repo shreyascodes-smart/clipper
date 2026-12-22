@@ -39,6 +39,11 @@ Final check on the installed system
 
 ## Reference presets and processing update
 
+### Phase 2B cinematic finish
+
+- New projects, recuts and clip edits support Cinematic with a ducked score or original audio. Local keyword triggers select beat-aligned footage. MODNet separates a foreground subject for depth type on cutaways. The title reveal follows the caption, with a slow camera push and graded transitions. Numeric captions can count up and featured lines get a drawn accent.
+- Verified on a real 15.42s interview extract in 720x1280, H.264 and AAC. Reviewed the first cutaway frames and adjusted overlapping text. Starter footage covers gym training and study only. The camera push and depth masks are applied to inserts. Subject matting is approximate. See SETUP_WINDOWS.md for assets and sources.
+
 ### Phase 2A
 
 #### Editorial and podcast update
