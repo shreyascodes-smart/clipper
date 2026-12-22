@@ -437,8 +437,6 @@ def render_clip(
     render_start = time.time()
     workspace = None
     cinematic = options.get("finish") in ("cinema","cinema-dry")
-    if cinematic:
-        options = {**options,"burn_captions":burn_captions,"sound_design":options["finish"]=="cinema"}
     
     dirs = ensure_project_dirs(project_id)
     out_path = dirs["clips"] / f"{clip_id}.mp4"
@@ -509,13 +507,12 @@ def render_clip(
 
         graph = ["-vf",vf]
         audio_fx = ["-af", f"afade=t=in:st=0:d=0.3,afade=t=out:st={max(0.1,dur-.3)}:d=0.3"]
-        if cinematic:
+        if finish=="cinema":
             import tempfile
             from .cinema import compose_graph
-            _cb(40,"Composing cutaways and depth titles")
+            _cb(40,"Mixing music and effects")
             workspace = tempfile.TemporaryDirectory(dir=dirs["tmp"])
-            graph = compose_graph(Path(settings.DATA_DIR)/"cinema",Path(workspace.name),
-                                  caption_segments,start,dur,width,height,vf,options,settings.FFMPEG_BIN,cancelled)
+            graph = compose_graph(Path(settings.DATA_DIR)/"cinema",Path(workspace.name),dur,vf,settings.FFMPEG_BIN)
             audio_fx = []
         _cb(45, f"Encoding with {encoder}")
         cmd = [

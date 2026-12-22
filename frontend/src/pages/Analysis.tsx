@@ -131,7 +131,7 @@ export default function AnalysisPage() {
       {transcript && <div className="panel p-4 flex flex-wrap items-center gap-3">
         <input aria-label="Topic for local AI" className="w-full" value={focus} onChange={e=>setFocus(e.target.value)} maxLength={300} placeholder="Find moments about a topic, or leave blank for general highlights"/>
         <select aria-label="Finish" value={finish} onChange={e=>setFinish(e.target.value)}>
-          <option value="cinema">Cinematic · B-roll, music and SFX</option>
+          <option value="cinema">Cinematic · music and SFX</option>
           <option value="cinema-dry">Cinematic · original audio</option>
           <option value="editorial">Editorial · layered type and quotes</option><option value="motion">Kinetic captions</option><option value="smooth">Kinetic + 60 fps (slower)</option><option value="natural">Natural</option><option value="off">Original look</option></select>
         <label>New cuts · saved transcript, automatic length, no title <select value={style} onChange={e=>setStyle(e.target.value)}>

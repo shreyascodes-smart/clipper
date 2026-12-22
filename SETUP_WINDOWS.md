@@ -34,11 +34,11 @@ To run the offline acceptance checks with a short Hindi or Hinglish speech file,
 
 ### Cinematic assets
 
-Run `.venv/Scripts/python backend/setup_cinema.py` from the project root to cache the optional assets. This contacts Pexels, Freesound and Hugging Face. If uv is installed it also fetches the pinned Earshot renderer from GitHub to synthesize a bass hit. No project footage or transcripts are uploaded. Restart the launcher after setup.
+Run `.venv/Scripts/python backend/setup_cinema.py` from the project root to cache the optional assets. This contacts Freesound. If uv is installed it also fetches the pinned Earshot renderer from GitHub to synthesize a bass hit. No project footage or transcripts are uploaded. Restart the launcher after setup.
 
-Choose Cinematic for a 96 BPM underscore and timed effects ducked under dialogue. Cinematic with original audio skips the mix. Both use local inserts and optional MODNet cutouts. Add your own licensed MP4s longer than two seconds under data/cinema. Use descriptive filenames such as running_sprint_marathon.mp4. Matching uses individual spoken words, with up to four inserts and six seconds between them. Footage without matching words stays on the speaker. Inspect composite edges and timing before publishing.
+Choose Cinematic for a 96 BPM underscore and timed effects ducked under dialogue. Cinematic with original audio skips the mix. Both use only the source video.
 
-The local starter library uses [weightlifting](https://www.pexels.com/video/a-man-lifting-a-barbell-4859452/), [gym training](https://www.pexels.com/video/a-man-working-out-in-the-gym-4920823/) and [studying](https://www.pexels.com/video/a-girl-writing-while-studying-9489831/) under the [Pexels license](https://www.pexels.com/license/). [Deep Whoosh #1 by Kinoton](https://freesound.org/people/Kinoton/sounds/351256/) is [CC0](https://creativecommons.org/publicdomain/zero/1.0/) per [Openverse](https://api.openverse.org/v1/audio/eab8a6e2-0ac8-4615-9e0d-ebde30523783/). [Earshot](https://github.com/Leonxlnx/earshot) supplies the synthesized impact. Assets stay out of Git.
+[Deep Whoosh #1 by Kinoton](https://freesound.org/people/Kinoton/sounds/351256/) is [CC0](https://creativecommons.org/publicdomain/zero/1.0/) per [Openverse](https://api.openverse.org/v1/audio/eab8a6e2-0ac8-4615-9e0d-ebde30523783/). [Earshot](https://github.com/Leonxlnx/earshot) supplies the synthesized impact. Assets stay out of Git.
 
 For interviews, choose Podcast under Editing style. It favors direct questions followed by related responses, and can return standalone moments. Speaker changes are inferred. Review the transcript before publishing a quote. Editorial uses a rounded inset on vertical exports with animated serif and sans-serif captions. The caption text comes from the saved words. For ordinary full-height vertical framing, choose Punchline with Natural instead. The Analysis page can apply these choices to an existing transcript.
 

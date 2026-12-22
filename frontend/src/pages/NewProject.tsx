@@ -74,10 +74,10 @@ export default function NewProjectPage() {
           </label>
           <label className="col-span-2">Finish
             <select name="finish">
-              <option value="cinema">Cinematic · B-roll, music and SFX</option>
+              <option value="cinema">Cinematic · music and SFX</option>
               <option value="cinema-dry">Cinematic · original audio</option>
               <option value="editorial">Editorial · layered type, quote reveals and inset framing</option><option value="natural">Natural · light detail enhancement</option><option value="motion">Kinetic · animated captions and emphasis</option><option value="smooth">Kinetic + 60 fps · slower interpolation</option><option value="off">Original look</option></select>
-            <small className="text-muted-foreground">Cinematic matches spoken keywords to local footage. If no shot matches, the speaker stays on screen.</small>
+            <small className="text-muted-foreground">Both Cinematic options use only your video footage.</small>
           </label>
           <label className="col-span-2">Editing style
             <select name="style" defaultValue="auto">
