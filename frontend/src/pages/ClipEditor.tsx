@@ -521,6 +521,7 @@ export default function ClipEditorPage() {
             <div className="col-span-2 panel p-4">
               <label className="block mb-4">Finish
                 <select className="block w-full" value={settings.finish==="smooth"?"motion":settings.finish||"off"} onChange={e=>setSettings({...settings,finish:e.target.value})}>
+                  <option value="speaker-cut">Speaker cut · full frame, original audio</option>
                   <option value="cinema">Cinematic · music and SFX</option><option value="cinema-dry">Cinematic · original audio</option>
                   <option value="editorial">Editorial</option><option value="motion">Kinetic</option><option value="natural">Natural</option><option value="off">Original look</option>
                 </select>

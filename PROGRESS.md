@@ -1,5 +1,11 @@
 # Foundation progress
 
+## Speaker cut
+
+New projects and recuts default to full-height framing, direct cuts, centered condensed captions and original audio. Other finishes remain selectable. The first wide-to-portrait render caches a hash-checked OpenCV YuNet model under DATA_DIR/models, with Haar fallback offline. Frames stay local. Question punctuation and relative mouth motion guide two-person framing. Overlapping speech, missed faces and incorrect punctuation can still cause wrong selections.
+
+Verified with a 26.28-second 1080×1920 podcast export. Sampled frames showed the host for the question and the guest from 2.56s through the camera edit at 10.64s and the closing line. The Vite build and isolated backend smoke export passed. Check more speakers and moving-camera interviews separately.
+
 See the latest validation below for the current status. Earlier entries record the original checkpoints.
 
 ## Phase 3 timeline

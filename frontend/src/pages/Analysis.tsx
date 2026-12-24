@@ -17,7 +17,7 @@ export default function AnalysisPage() {
   const [style,setStyle]=useState("auto");
   const [recutStatus,setRecutStatus]=useState("");
   const [focus,setFocus]=useState("");
-  const [finish,setFinish]=useState("cinema");
+  const [finish,setFinish]=useState("speaker-cut");
   const [motion,setMotion]=useState(defaults);
   const [error,setError] = useState("");
   const [cleared,setCleared]=useState<string[]>(JSON.parse(localStorage.getItem("cleared-"+id)||"[]"));
@@ -134,6 +134,7 @@ export default function AnalysisPage() {
         <input aria-label="Topic for local AI" className="w-full" value={focus} onChange={e=>setFocus(e.target.value)} maxLength={300} placeholder="Find moments about a topic, or leave blank for general highlights"/>
         <MotionControls value={motion} onChange={setMotion}/>
         <select aria-label="Finish" value={finish} onChange={e=>setFinish(e.target.value)}>
+          <option value="speaker-cut">Speaker cut · full frame, original audio</option>
           <option value="cinema">Cinematic · music and SFX</option>
           <option value="cinema-dry">Cinematic · original audio</option>
           <option value="editorial">Editorial · layered type and quotes</option><option value="motion">Kinetic captions</option><option value="natural">Natural</option><option value="off">Original look</option></select>
@@ -160,6 +161,7 @@ export default function AnalysisPage() {
           const src= `/api/data/projects/${id}/clips/${c.id}.mp4`;
           return <article key={c.id} className="panel p-4 space-y-3">
             <div className="text-xs uppercase tracking-wide text-muted-foreground">{c.settings?.finish==="editorial"?(m?.overlap_group?.startsWith("v3-")?"Editorial draft · ":"Editorial · "):""}{m?.overlap_group?.includes("-podcast-")?"Podcast":c.settings?.caption_style||"Classic"}</div>
+            {c.settings?.finish==="speaker-cut" && <span className="text-xs text-primary">Speaker cut · original audio</span>}
             {c.settings?.finish?.startsWith("cinema") && <span className="text-xs text-primary">{c.settings.finish==="cinema"?"Cinematic · music and SFX":"Cinematic · original audio"}</span>}
             {c.settings?.depth && <div className="text-xs text-muted-foreground">{c.settings.layout||"preset"} · {c.fps} fps · {c.settings.typeface||c.settings.depth} · {c.settings.zoom||"off"} zoom</div>}
             <h3>{c.settings?.studio?"Timeline edit · ":""}{m ? "#"+m.rank+" "+m.title : "Edited clip"}</h3>

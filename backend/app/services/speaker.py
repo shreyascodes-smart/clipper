@@ -1,0 +1,138 @@
+"""Shot-locked podcast framing. All times here are relative to the trim."""
+from functools import lru_cache
+import hashlib
+from pathlib import Path
+from urllib.request import urlopen
+
+import cv2
+import numpy as np
+
+from app.core.config import get_settings
+
+
+@lru_cache(maxsize=1)
+def model():
+    path = Path(get_settings().DATA_DIR) / "models/yunet.onnx"
+    try:
+        if path.exists():
+            raw = path.read_bytes()
+        else:
+            with urlopen("https://media.githubusercontent.com/media/opencv/opencv_zoo/main/"
+                         "models/face_detection_yunet/face_detection_yunet_2023mar.onnx", timeout=6) as response:
+                raw = response.read(300000)
+        if hashlib.sha256(raw).hexdigest() != "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4":
+            return None
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(raw)
+        return str(path)
+    except OSError:
+        return None
+
+
+def observe(frame, detector, cascade):
+    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+    if detector:
+        boxes = detector.detect(frame)[1]
+        if boxes is None:
+            return []
+    else:
+        boxes = cascade.detectMultiScale(gray, 1.12, 5, minSize=(32,32))
+    faces = []
+    for box in sorted(boxes, key=lambda b: -float(b[2])*b[3])[:2]:
+        x,y,w,h = box[:4]
+        if faces and (w < faces[0][1]*.52 or abs((x+w/2)/frame.shape[1]-faces[0][0]) < .21):
+            continue
+        if detector:
+            # Register on eyes and nose so nodding doesn't count as speech.
+            transform = cv2.getAffineTransform(box[4:10].reshape(3,2),
+                                               np.float32([[14,18],[34,18],[24,30]]))
+            patch = cv2.warpAffine(gray,transform,(48,56))
+        else:
+            patch = cv2.resize(gray[y:y+h,x:x+w],(48,56))
+        faces.append(((x+w/2)/frame.shape[1],w,patch))
+    return sorted(faces,key=lambda f:f[0])
+
+
+def frame_shot(rows, words):
+    pairs = [(t,f) for t,f in rows if len(f)==2]
+    if len(pairs)<max(3,len(rows)*.45):
+        centers = [max(f,key=lambda item:item[1])[0] for _,f in rows if f]
+        return [(rows[0][0],float(np.median(centers)) if centers else .5)]
+    centers = np.median([[a[0],b[0]] for _,(a,b) in pairs],axis=0)
+    movement = []
+    for (t,prev),(u,now) in zip(pairs,pairs[1:]):
+        if u-t>.4:
+            continue
+        scores = []
+        for a,b in zip(prev,now):
+            diff = cv2.absdiff(a[2],b[2])
+            scores.append(np.clip(diff[33:48,11:37].mean()-.8*diff[10:26,10:38].mean(),0,24))
+        movement.append(((u+t)/2,scores[1]-scores[0]))
+
+    def activity(a,b):
+        values = [v for t,v in movement if a<=t<b]
+        return np.mean(values) if values else 0
+
+    begin, end = rows[0][0], rows[-1][0]
+    handoffs = [b["start"] for a,b in zip(words,words[1:])
+                if a["word"].strip().endswith(("?","？")) and begin+.7<b["start"]<end-.4]
+    first_end = min(handoffs or [begin+1.7])
+    # Compare activity across turns to cancel persistent movement from
+    # one participant (for example a listener smiling or nodding).
+    baseline = activity(first_end,first_end+1.8) if handoffs else 0
+    side = int(activity(begin,first_end)>baseline)
+    cuts = [(begin,centers[side])]
+    for t in handoffs:
+        if t-cuts[-1][0]<.8:
+            continue
+        reply = activity(t,t+1.8)-activity(max(begin,t-2),t)
+        if abs(reply)<2 or int(reply>0)!=side:
+            side = 1-side
+            cuts.append((t,centers[side]))
+    if not handoffs:
+        # Require sustained evidence before switching on unpunctuated dialogue.
+        for w in words:
+            t = w["start"]
+            if cuts[-1][0]+1.5<t<end-.9 and all(
+                    activity(a,a+.55)*(1-2*side)>2 for a in (t,t+.55)):
+                side = 1-side
+                cuts.append((t,centers[side]))
+    return cuts
+
+
+def speaker_filter(path,start,duration,segments,sw,sh,width,height):
+    cw = int(sh*width/height)//2*2
+    words = [dict(w,start=w["start"]-start) for s in segments or [] for w in s.get("words",[])]
+    size = (480,round(480*sh/sw))
+    detector = cv2.FaceDetectorYN.create(model(),"",size,.75) if model() else None
+    cascade = None if detector else cv2.CascadeClassifier(cv2.data.haarcascades+"haarcascade_frontalface_default.xml")
+    cap = cv2.VideoCapture(str(path))
+    rows,cuts = [],[]
+    last = None
+    try:
+        rate = cap.get(cv2.CAP_PROP_FPS) or 30
+        cap.set(cv2.CAP_PROP_POS_MSEC,start*1000)
+        for i in range(round(duration*rate)):
+            ok,frame = cap.read()
+            if not ok:
+                break
+            thumb = cv2.resize(frame,(48,27),interpolation=cv2.INTER_AREA)
+            if rows and cv2.absdiff(thumb,last).mean()>24:
+                cuts.extend(frame_shot(rows,words))
+                rows = []
+            last = thumb
+            t = i/rate
+            if not rows or t-rows[-1][0]>=.14:
+                rows.append((t,observe(cv2.resize(frame,size),detector,cascade)))
+    finally:
+        cap.release()
+    if rows:
+        cuts.extend(frame_shot(rows,words))
+    # Step function, never interpolate between faces or across camera edits.
+    def offset(x):
+        return str(max(0,min(sw-cw,round(sw*x-cw/2))))
+    expr = offset(cuts[-1][1] if cuts else .5)
+    for (_,x),(t,_) in reversed(list(zip(cuts,cuts[1:]))):
+        expr = f"if(lt(t,{t-.0001:.5f}),{offset(x)},{expr})"
+    return f"crop={cw}:{sh}:'{expr}':0,scale={width}:{height},setsar=1"

@@ -511,7 +511,14 @@ def render_clip(
             source_rate = fps
         camera_rate = round(min(fps,source_rate),4)
         zoom = camera(cues,options.get("zoom"),camera_rate)
-        if mode in ("impact","story","face","dynamic","speaker","duet"):
+        if options.get("finish")=="speaker-cut" and mode not in ("custom","center","duet"):
+            from .speaker import speaker_filter
+            if src_w/src_h > width/height:
+                vf = speaker_filter(source_path,start,dur,caption_segments,src_w,src_h,width,height)
+            else:
+                vf = crop_filter_for_reframing(src_w,src_h,width,height,"center",None,crop_x,crop_y,False)
+            vf += zoom
+        elif mode in ("impact","story","face","dynamic","speaker","duet"):
             pairs = [] if mode in ("speaker","duet") else None
             tracked = face_positions(source_path, start, end, .45 if pairs is not None else .65,pairs)
             positions = tracked if mode=="speaker" else smooth_crop_path(tracked)

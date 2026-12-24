@@ -9,7 +9,7 @@ from functools import lru_cache
 def typeface(key):
     from PIL import ImageFont
     filename = {"book":"BASKVILL.TTF","classic":"GARABD.TTF","modern":"GIL_____.TTF",
-                "hindi":"Nirmala.ttf"}.get(key,"BASKVILL.TTF")
+                "condensed":"impact.ttf","hindi":"Nirmala.ttf"}.get(key,"BASKVILL.TTF")
     try:
         face = ImageFont.truetype(filename,100)
         return face.getname()[0],face
@@ -17,22 +17,22 @@ def typeface(key):
         return "Georgia",None
 
 
-def phrases(words):
+def phrases(words, compact=False):
     # Balance short lines and avoid leaving articles at the end of a phrase.
     stops = set("a the of to in with and or is your my an for have you i be when if where that these those but about on these just you're their our".split())
     n = len(words)
     cost,ends = [0.]*(n+1),[0]*n
     for i in reversed(range(n)):
         best = float("inf")
-        for j in range(i,min(n,i+8)):
+        for j in range(i,min(n,i+(4 if compact else 8))):
             if j>i and (words[j][0]-words[j-1][1]>.42 or words[j-1][2].endswith((".","?","!","।"))):
                 break
             text = " ".join(w[2] for w in words[i:j+1])
             span = words[j][1]-words[i][0]
-            if j>i and (len(text)>29 or span>2.5):
+            if j>i and (len(text)>(17 if compact else 29) or span>2.5):
                 break
             last = words[j][2].lower()
-            loss = cost[j+1]+1+abs(len(text)-18)*.13+max(0,.75-span)*6
+            loss = cost[j+1]+1+abs(len(text)-(11 if compact else 18))*.13+max(0,.75-span)*6
             loss += 4*(last in stops)+2*(i==j)-1.2*last.endswith((",",".","?","!","।"))
             if j+1<n:
                 following = words[j+1][2].casefold()
@@ -85,19 +85,27 @@ def compose(segments, start, options, stamp):
             return events
         y = 960 if layout!="lower" else (1230 if options.get("inset") else 1430)
         # Repair an omitted infinitive only in display copy, never in saved words.
-        groups = list(phrases(display_words(words)))
+        clean = options.get("finish")=="speaker-cut"
+        groups = list(phrases(display_words(words),clean))
         for i,g in enumerate(groups):
             text = " ".join(w[2] for w in g)
             text = re.sub(r"\s+([.,!?।])",r"\1",text).replace(" -","-").replace(" '","’")
             key = "hindi" if re.search("[\u0900-\u097f]",text) else options.get("typeface","book")
             name,face = typeface(key)
+            if key=="condensed":
+                text = text.upper()
             length = face.getlength(text) if face else len(text)*65
             size = min(84 if key!="modern" else 73,int(89200/max(1,length)))
+            if key=="condensed":
+                size = min(102,int(84000/max(1,length)))
             a = g[0][0]
             b = min(g[-1][1]+.16,groups[i+1][0][0] if i+1<len(groups) else g[-1][1]+.16)
             tags = (rf"\an5\q2\fn{name}\fs{size}\b{int(key=='classic')}\i0\c&HEDF5FA&"
                     rf"\3c&H181818&\3a&H90&\4a&H50&\bord1\shad2\blur0.5"
                     rf"\move(540,{y+9},540,{y},0,150)\fad(55,58)")
+            if clean:
+                tags = (rf"\an5\q2\fn{name}\fs{size}\b{int(key=='classic')}\i0\c&HFFFFFF&"
+                        rf"\pos(540,{y})\3c&H101010&\3a&H55&\4a&H44&\bord2\shad3")
             draw(a,b,tags,text)
         return events
     quote = options.get("emphasis","").strip().split()
