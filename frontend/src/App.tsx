@@ -11,6 +11,7 @@ import AnalysisPage from "./pages/Analysis";
 import RankedMomentsPage from "./pages/RankedMoments";
 import ClipGenerationPage from "./pages/ClipGeneration";
 import ClipEditorPage from "./pages/ClipEditor";
+import Studio from "./pages/Studio";
 import ExportCenterPage from "./pages/ExportCenter";
 import ProjectLibraryPage from "./pages/ProjectLibrary";
 import SettingsPageCmp from "./pages/SettingsPage";
@@ -51,7 +52,8 @@ export default function App() {
   if (isEditor) {
     return (
       <Routes>
-        <Route path="/clips/:id/editor" element={<ClipEditorPage />} />
+        <Route path="/clips/:id/editor" element={<Studio />} />
+        <Route path="/clips/:id/editor/automatic" element={<ClipEditorPage />} />
       </Routes>
     );
   }

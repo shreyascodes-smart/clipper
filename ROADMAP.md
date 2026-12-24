@@ -9,5 +9,8 @@ See PROGRESS.md for the validation matrix and SETUP_WINDOWS.md for use. Keep the
 - Keep hosted inference disabled unless the selected account has verified free-tier access with billing disabled.
 - Repeat crash recovery tests on actual power interruptions when practical. Current tests use persisted interrupted state.
 
+## Editing
+Phase 2 added local ranking, caption presets and GPU processing. Phase 3 adds a source-based timeline with linked scene audio, timed captions, titles, font imports and versioned exports. See SETUP_WINDOWS.md for controls.
+
 ## Deferred work
-Phase 2 covers advanced editing, Phase 3 the timeline, Phase 4 conversational editing and Phase 5 content intelligence. None are part of the current implementation.
+Phase 4 covers conversational editing and Phase 5 covers content intelligence. Independent imported video tracks and a full audio mixer remain outside this editor.

@@ -47,6 +47,16 @@ def phrases(words):
         i = ends[i]
 
 
+def display_words(words):
+    words = list(words)
+    for i in range(1,len(words)-1):
+        if (words[i-1][2].casefold() in {"you","we","they","i"} and
+                words[i][2].casefold()=="have" and words[i+1][2].casefold()=="be" and
+                words[i+1][0]-words[i][1]<.25):
+            words[i] = (*words[i][:2],words[i][2]+" to")
+    return words
+
+
 def compose(segments, start, options, stamp):
     events = []
     serif = "Bodoni MT" if (Path(os.getenv("WINDIR","C:/Windows"))/"Fonts/BOD_R.TTF").exists() else "Times New Roman"
@@ -75,12 +85,7 @@ def compose(segments, start, options, stamp):
             return events
         y = 960 if layout!="lower" else (1230 if options.get("inset") else 1430)
         # Repair an omitted infinitive only in display copy, never in saved words.
-        for i in range(1,len(words)-1):
-            if (words[i-1][2].casefold() in {"you","we","they","i"} and
-                    words[i][2].casefold()=="have" and words[i+1][2].casefold()=="be" and
-                    words[i+1][0]-words[i][1]<.25):
-                words[i] = (*words[i][:2],words[i][2]+" to")
-        groups = list(phrases(words))
+        groups = list(phrases(display_words(words)))
         for i,g in enumerate(groups):
             text = " ".join(w[2] for w in g)
             text = re.sub(r"\s+([.,!?।])",r"\1",text).replace(" -","-").replace(" '","’")

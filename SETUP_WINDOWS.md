@@ -30,6 +30,14 @@ Use Edit clip to fix words or edit as text. Changing word count redistributes ti
 
 To run the offline acceptance checks with a short Hindi or Hinglish speech file, use .venv/Scripts/python backend/acceptance.py "D:/media/voice sample.webm". Cache the model first. Each run uses its own temporary directory.
 
+## Timeline editor
+
+Choose Edit clip. The first visit prepares a cached source preview and waveform. Click the ruler to seek. Space plays or pauses, arrow keys step one frame and S splits at the playhead. Drag the ends of video blocks inward to trim. Select a scene to move, duplicate or delete it, set its volume and adjust the start and end zoom. Merge joins consecutive source ranges. Audio stays linked to each scene.
+
+Choose a caption in the transcript or timeline. Drag text in the preview to position it. Drag a text block to retime it or pull either edge to resize it. Add a title for an independent layer. Use Enter to break long lines and check the edges of the preview. Import a TTF or OTF up to 12 MB for the current project. Save style stores a reusable text style in this browser.
+
+Ctrl+Z and Ctrl+Y undo and redo during the editing session. Drafts autosave locally. Wait for Saved before closing. Export copy renders a new version from the source, keeping the existing MP4. The timeline uses source audio, manually chosen framing and its own layers. For automatic tracking, background effects and narration, use Automatic effects & narration on the original clip.
+
 ## Optional NVIDIA acceleration and editing presets
 
 For GPU portrait masks on this Windows setup, install the GPU dependencies listed below and run `.venv/Scripts/python -m pip install --no-deps --target .venv/ortgpu onnxruntime-gpu==1.24.4` from the repository root. This isolates the GPU wheel from Whisper's CPU package. Restart the app. Look for the portrait backend in the server log after a depth render. The worker accepts one or two simultaneous renders via MAX_CONCURRENT_RENDERS. Set it to 1 on low-memory machines.

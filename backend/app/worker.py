@@ -280,6 +280,12 @@ async def _handle_render_clip(job, job_id: str) -> None:
                  if w["end"] > start and w["start"] < end]
         segments = [{"start": w["start"], "end": w["end"], "words": [w]} for w in words]
 
+    timeline = settings_clip.get("studio")
+    if timeline:
+        from app.services.studio import Edit
+        timeline = Edit.model_validate(timeline)
+        segments = [{"start":start+l.a,"end":start+l.b,"words":[{"word":l.text}]}
+                    for l in sorted(timeline.layers,key=lambda l:l.a) if l.kind=="caption" and l.text.strip()]
     if segments:
         def stamp(seconds):
             ms = round(max(0, seconds - start) * 1000)
@@ -287,10 +293,15 @@ async def _handle_render_clip(job, job_id: str) -> None:
         lines = []
         for seg in segments:
             text = " ".join(w["word"].strip() for w in seg["words"])
-            lines.append(f"{len(lines)+1}\n{stamp(seg['start'])} --> {stamp(min(end,seg['end']))}\n{text}\n")
+            lines.append(f"{len(lines)+1}\n{stamp(seg['start'])} --> {stamp(seg['end'] if timeline else min(end,seg['end']))}\n{text}\n")
         subtitles = "\n".join(lines)
 
-    result = await asyncio.to_thread(render_clip,
+    if timeline:
+        from app.services.studio import render
+        result = await asyncio.to_thread(render,timeline,project_id,clip.id,source_path_obj,
+            start,end,clip.width,clip.height,clip.fps,report,lambda: job_id in job_manager.cancelled)
+    else:
+        result = await asyncio.to_thread(render_clip,
         project_id=project_id,
         clip_id=clip.id,
         source_path=source_path_obj,

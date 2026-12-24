@@ -162,7 +162,7 @@ export default function AnalysisPage() {
             <div className="text-xs uppercase tracking-wide text-muted-foreground">{c.settings?.finish==="editorial"?(m?.overlap_group?.startsWith("v3-")?"Editorial draft · ":"Editorial · "):""}{m?.overlap_group?.includes("-podcast-")?"Podcast":c.settings?.caption_style||"Classic"}</div>
             {c.settings?.finish?.startsWith("cinema") && <span className="text-xs text-primary">{c.settings.finish==="cinema"?"Cinematic · music and SFX":"Cinematic · original audio"}</span>}
             {c.settings?.depth && <div className="text-xs text-muted-foreground">{c.settings.layout||"preset"} · {c.fps} fps · {c.settings.typeface||c.settings.depth} · {c.settings.zoom||"off"} zoom</div>}
-            <h3>#{m?.rank} {m?.title}</h3>
+            <h3>{c.settings?.studio?"Timeline edit · ":""}{m ? "#"+m.rank+" "+m.title : "Edited clip"}</h3>
             {["editorial","cinema","cinema-dry"].includes(c.settings?.finish) && m?.topic && m.topic!==m.title && m.transcript_excerpt?.includes(m.topic) && (m.explanation?.includes("question and response") || /[.!।]$/.test(m.topic)) &&
               <blockquote className="border-l-2 border-primary pl-3 font-serif italic text-lg">“{m.topic}”</blockquote>}
             <p>{c.start_time}s – {c.end_time}s · {c.status}</p>

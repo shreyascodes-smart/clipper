@@ -2,6 +2,12 @@
 
 See the latest validation below for the current status. Earlier entries record the original checkpoints.
 
+## Phase 3 timeline
+
+- The clip editor opens a clean source proxy, a real waveform and separate caption and title lanes. Draft JSON and uploaded fonts stay in project storage. Exports create new clip records and render the source at output resolution.
+- Checked Chrome playback, a Garamond upload, dragging a caption, splitting a scene, restoring the draft and exporting a title plus zoom. The 15.42s timeline produced H.264 at 15.450s and AAC at 15.437s. Inspected two frames for placement. The frontend production build passed.
+- The preview uses browser fonts and source audio. Automatic effects remain in the separate editor. Very long timelines, variable frame rate footage and other font families need additional coverage.
+
 ## Phase 2C performance and caption layouts
 
 - The worker dispatches two distinct renders and one serial ingest/analysis lane. Face sampling uses sequential decoding for close intervals. Portrait masks use an optional isolated CUDA runtime with CPU fallback. Encoder detection is cached.

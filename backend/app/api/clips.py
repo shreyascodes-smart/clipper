@@ -1,5 +1,11 @@
 """Clip routes: create render jobs (single or batch), list, update."""
 import uuid
+import asyncio
+import hashlib
+from pathlib import Path
+from fastapi import UploadFile
+from app.services import studio
+from app.services.storage import ensure_project_dirs, atomic_write_bytes
 from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException
@@ -13,6 +19,61 @@ from app.services.jobs import job_manager
 
 router = APIRouter()
 settings = get_settings()
+
+
+async def studio_source(clip_id):
+    async with async_session_factory() as session:
+        clip = await session.get(Clip,clip_id)
+        if not clip:
+            raise HTTPException(404,"Unknown clip")
+        project = await session.get(Project,clip.project_id)
+        if not project or not project.source_path or not Path(project.source_path).is_file():
+            raise HTTPException(409,"Source video unavailable")
+        return clip,Path(project.source_path),ensure_project_dirs(clip.project_id)
+
+
+@router.get("/clips/{clip_id}/studio")
+async def open_studio(clip_id:str):
+    clip,source,dirs = await studio_source(clip_id)
+    draft = dirs["metadata"]/f"{clip.id}.timeline.json"
+    original = await asyncio.to_thread(studio.initial,clip,dirs["base"])
+    edit = studio.Edit.model_validate_json(draft.read_bytes()) if draft.exists() else original
+    fonts = []
+    for file in (dirs["base"]/"fonts").glob("*.ttf"):
+        fonts.append({"id":file.stem,"name":studio.font_info(file)})
+    name,peaks = await asyncio.to_thread(studio.preview,clip,source)
+    return dict(url=f"/api/data/projects/{clip.project_id}/previews/{name}",fonts=fonts,
+                peaks=peaks,edit=edit,original=original,draft=draft.exists())
+
+
+@router.put("/clips/{clip_id}/studio")
+async def save_studio(clip_id:str, edit:studio.Edit):
+    clip,_,dirs = await studio_source(clip_id)
+    if any(s.b>clip.end_time-clip.start_time+.05 for s in edit.scenes):
+        raise HTTPException(422,"Trim exceeds original clip")
+    atomic_write_bytes(dirs["metadata"]/f"{clip.id}.timeline.json",edit.model_dump_json().encode())
+    return {"saved":True}
+
+
+@router.post("/clips/{clip_id}/fonts")
+async def upload_font(clip_id:str,file:UploadFile):
+    _,_,dirs = await studio_source(clip_id)
+    data = await file.read(12*1024*1024+1)
+    if len(data)>12*1024*1024 or data[:4] not in (b"\x00\x01\x00\x00",b"OTTO"):
+        raise HTTPException(422,"Choose a TTF or OTF font up to 12 MB")
+    key = hashlib.sha256(data).hexdigest()[:32]
+    tmp = dirs["tmp"]/f"{uuid.uuid4().hex}.font"
+    tmp.write_bytes(data)
+    try:
+        name = await asyncio.to_thread(studio.font_info,tmp)
+    except Exception:
+        raise HTTPException(422,"This font could not be read")
+    finally:
+        tmp.unlink(missing_ok=True)
+    folder = dirs["base"]/"fonts"
+    folder.mkdir(exist_ok=True)
+    atomic_write_bytes(folder/f"{key}.ttf",data)
+    return {"id":key,"name":name}
 
 
 class ClipCreate(BaseModel):
@@ -64,6 +125,14 @@ class BatchCreate(BaseModel):
 
 @router.post("/clips")
 async def create_clip(payload: ClipCreate):
+    edit = None
+    if (payload.settings or {}).get("studio"):
+        try:
+            edit = studio.Edit.model_validate(payload.settings["studio"])
+        except ValueError as exc:
+            raise HTTPException(422,str(exc))
+        if any(s.b>payload.end_time-payload.start_time+.05 for s in edit.scenes):
+            raise HTTPException(422,"Scene exceeds source clip")
     async with async_session_factory() as session:
         project = await session.get(Project, payload.project_id)
         if not project:
@@ -74,7 +143,7 @@ async def create_clip(payload: ClipCreate):
             candidate_id=payload.candidate_id,
             start_time=payload.start_time,
             end_time=payload.end_time,
-            duration=round(payload.end_time - payload.start_time, 3),
+            duration=round(edit.duration if edit else payload.end_time - payload.start_time, 3),
             width=payload.width,
             height=payload.height,
             fps=payload.fps,
