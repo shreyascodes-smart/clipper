@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import MotionControls from "../components/MotionControls";
 import { useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { Button } from "../components/ui/button";
@@ -17,6 +18,7 @@ export default function AnalysisPage() {
   const [recutStatus,setRecutStatus]=useState("");
   const [focus,setFocus]=useState("");
   const [finish,setFinish]=useState("cinema");
+  const [motion,setMotion]=useState({depth:"serif",zoom:"soft"});
   const [error,setError] = useState("");
   const [cleared,setCleared]=useState<string[]>(JSON.parse(localStorage.getItem("cleared-"+id)||"[]"));
   const active = jobs.filter(j=>!["COMPLETED","FAILED","CANCELLED"].includes(j.status));
@@ -130,6 +132,7 @@ export default function AnalysisPage() {
       </details>
       {transcript && <div className="panel p-4 flex flex-wrap items-center gap-3">
         <input aria-label="Topic for local AI" className="w-full" value={focus} onChange={e=>setFocus(e.target.value)} maxLength={300} placeholder="Find moments about a topic, or leave blank for general highlights"/>
+        <MotionControls value={motion} onChange={setMotion}/>
         <select aria-label="Finish" value={finish} onChange={e=>setFinish(e.target.value)}>
           <option value="cinema">Cinematic · music and SFX</option>
           <option value="cinema-dry">Cinematic · original audio</option>
@@ -140,7 +143,8 @@ export default function AnalysisPage() {
         <Button disabled={active.length>0||recutStatus==="Queuing…"} onClick={async()=>{
           setRecutStatus("Queuing…");
           try {
-            const response=await fetch("/api/projects/"+id+"/recut?style="+style+"&finish="+finish,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({focus})});
+            const params=new URLSearchParams({style,finish,...motion});
+            const response=await fetch("/api/projects/"+id+"/recut?"+params,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({focus})});
             if(!response.ok)throw Error((await response.json()).detail||"Could not queue cuts");
             setRecutStatus("Queued · existing clips are kept. Identical cuts are reused.");
           }catch(e){setRecutStatus(String(e))}
@@ -157,6 +161,7 @@ export default function AnalysisPage() {
           return <article key={c.id} className="panel p-4 space-y-3">
             <div className="text-xs uppercase tracking-wide text-muted-foreground">{c.settings?.finish==="editorial"?(m?.overlap_group?.startsWith("v3-")?"Editorial draft · ":"Editorial · "):""}{m?.overlap_group?.includes("-podcast-")?"Podcast":c.settings?.caption_style||"Classic"}</div>
             {c.settings?.finish?.startsWith("cinema") && <span className="text-xs text-primary">{c.settings.finish==="cinema"?"Cinematic · music and SFX":"Cinematic · original audio"}</span>}
+            {c.settings?.depth && <div className="text-xs text-muted-foreground">Behind speaker · {c.settings.depth} / Zoom · {c.settings.zoom||"off"}</div>}
             <h3>#{m?.rank} {m?.title}</h3>
             {["editorial","cinema","cinema-dry"].includes(c.settings?.finish) && m?.topic && m.topic!==m.title && m.transcript_excerpt?.includes(m.topic) && (m.explanation?.includes("question and response") || /[.!।]$/.test(m.topic)) &&
               <blockquote className="border-l-2 border-primary pl-3 font-serif italic text-lg">“{m.topic}”</blockquote>}

@@ -46,6 +46,8 @@ class ClipOut(BaseModel):
 
 
 class BatchCreate(BaseModel):
+    depth: str = "off"
+    zoom: str = "off"
     finish: str = "natural"
     style: str = "auto"
     intro: bool = False
@@ -111,6 +113,7 @@ async def create_clips_batch(payload: BatchCreate):
                 style = "story" if cand.duration>=26 else "impact"
             look = {"caption_style":style,"reframe_mode":style} if style in ("impact","story") else {}
             look["emphasis"] = cand.topic or ""
+            look.update(depth=payload.depth,zoom=payload.zoom)
             clip = Clip(
                 id=uuid.uuid4().hex,
                 project_id=payload.project_id,

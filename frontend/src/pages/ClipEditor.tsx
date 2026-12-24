@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef, useCallback } from "react";
+import MotionControls from "../components/MotionControls";
 import { useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { Button } from "../components/ui/button";
@@ -9,7 +10,7 @@ const STYLES = ["impact","story",
   "clean-minimal", "cinematic", "modern-podcast", "bold-creator", "high-contrast",
   "editorial", "documentary", "dynamic-word-pop", "minimal-white", "premium-motion",
 ];
-const MODES = ["impact","story","auto", "center", "face", "custom", "dynamic", "blur"];
+const MODES = ["impact","story","auto", "center", "face", "custom", "dynamic", "blur","speaker","duet"];
 
 export default function ClipEditorPage() {
   const { id } = useParams();
@@ -524,7 +525,8 @@ export default function ClipEditorPage() {
                   <option value="editorial">Editorial</option><option value="motion">Kinetic</option><option value="smooth">Kinetic + 60 fps</option><option value="natural">Natural</option><option value="off">Original look</option>
                 </select>
               </label>
-              <div className="font-semibold mb-3">Caption style</div>
+              <MotionControls editor value={{depth:settings.depth||"off",zoom:settings.zoom||"off",accent_word:settings.accent_word}} onChange={motion=>setSettings({...settings,...motion})}/>
+              <div className="font-semibold my-3">Caption style</div>
               <div className="grid gap-2 grid-cols-3">
                 {STYLES.map((s) => (
                   <Button key={s} size="sm" variant={settings.caption_style === s ? "default" : "outline"} onClick={() => setSettings({ ...settings, caption_style: s })}>{s}</Button>
@@ -543,6 +545,7 @@ export default function ClipEditorPage() {
 
             <div className="col-span-2 panel p-4">
               <div className="font-semibold mb-3">Reframing</div>
+              <p className="text-xs text-muted-foreground mb-2">Speaker follows visible mouth movement. Duet stacks two people in a vertical clip when both faces stay visible.</p>
               <div className="space-y-2">
                 {MODES.map((m) => (
                   <Button key={m} size="sm" variant={settings.reframe_mode === m ? "default" : "outline"} onClick={() => setSettings({ ...settings, reframe_mode: m })}>

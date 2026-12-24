@@ -1,4 +1,5 @@
 import { useState } from "react";
+import MotionControls from "../components/MotionControls";
 import { useNavigate } from "react-router-dom";
 import { Button } from "../components/ui";
 import { Input } from "../components/ui";
@@ -79,6 +80,7 @@ export default function NewProjectPage() {
               <option value="editorial">Editorial · layered type, quote reveals and inset framing</option><option value="natural">Natural · light detail enhancement</option><option value="motion">Kinetic · animated captions and emphasis</option><option value="smooth">Kinetic + 60 fps · slower interpolation</option><option value="off">Original look</option></select>
             <small className="text-muted-foreground">Both Cinematic options use only your video footage.</small>
           </label>
+          <MotionControls/>
           <label className="col-span-2">Editing style
             <select name="style" defaultValue="auto">
               <option value="auto">Automatic · match the passage</option>

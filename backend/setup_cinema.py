@@ -7,6 +7,8 @@ from app.core.config import get_settings
 
 
 def main():
+    from huggingface_hub import hf_hub_download
+    hf_hub_download("Xenova/modnet","onnx/model.onnx")
     folder = Path(get_settings().DATA_DIR)/"cinema"
     folder.mkdir(parents=True,exist_ok=True)
     target = folder/"air.mp3"

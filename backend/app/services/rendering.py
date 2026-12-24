@@ -80,7 +80,8 @@ def choose_encoder() -> Tuple[str, List[str], bool]:
 # Reframing engine (Phase 6): face detect -> track -> velocity-limited smooth
 # ---------------------------------------------------------------------------
 
-def face_positions(video_path: Path, start: float, end: float, sample_every: float = 0.25) -> List[Tuple[float, float, float]]:
+def face_positions(video_path: Path, start: float, end: float, sample_every: float = 0.25,
+                   conversation=None) -> List[Tuple[float, float, float]]:
     """Detect faces at sampled timestamps. Returns [(t, cx, cy)] normalized 0-1."""
     try:
         cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
@@ -91,6 +92,8 @@ def face_positions(video_path: Path, start: float, end: float, sample_every: flo
         return []
     cap = cv2.VideoCapture(str(video_path))
     positions: List[Tuple[float, float, float]] = []
+    last_faces = {}
+    speaker, switched = None, start-2
     t = start
     try:
         while t <= end:
@@ -105,6 +108,24 @@ def face_positions(video_path: Path, start: float, end: float, sample_every: flo
             if len(faces):
                 x, y, w, h = max(faces, key=lambda r: r[2] * r[3])
                 fh, fw = frame.shape[:2]
+                if conversation is not None and len(faces)>=2:
+                    pair = sorted(sorted(faces,key=lambda r:-int(r[2])*r[3])[:2],key=lambda r:r[0])
+                    if pair[1][0]-pair[0][0]>.22*fw:
+                        conversation.append((t,*[((u+s/2)/fw,(v+r/3)/fh) for u,v,s,r in pair]))
+                        changes = []
+                        for side,(u,v,s,r) in enumerate(pair):
+                            patch = cv2.resize(gray[v:v+r,u:u+s],(48,48))
+                            delta = cv2.absdiff(patch,last_faces.get(side,patch))
+                            changes.append(delta[30:42,12:36].mean()-delta[12:26,10:38].mean())
+                            last_faces[side]=patch
+                        if speaker is None:
+                            speaker = int(pair[1][2]>pair[0][2])
+                        if t-switched>=1.4 and changes[1-speaker]>max(3,changes[speaker]+2):
+                            speaker,switched = 1-speaker,t
+                        x,y,w,h = pair[speaker]
+                elif conversation is not None:
+                    last_faces.clear()
+                    speaker = None
                 positions.append((t, (x + w / 2) / fw, (y + h / 3) / fh))
             t += sample_every
     finally:
@@ -420,8 +441,9 @@ def render_clip(
     import time
     options = options or {}
     def run_media(cmd, check=False, **kwargs):
-        with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                              errors="replace") as proc:
+        binary = kwargs.get("binary",False)
+        with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=not binary,
+                              errors=None if binary else "replace") as proc:
             while True:
                 try:
                     out, err = proc.communicate(timeout=.4)
@@ -468,19 +490,42 @@ def render_clip(
         
         use_gpu_filters = False
         vf = ""
-        if mode in ("impact","story","face","dynamic"):
-            positions = smooth_crop_path(face_positions(source_path, start, end, .65))
+        from .depth import accents, camera, titles, merge_titles
+        cues = accents(caption_segments,start,dur,options.get("emphasis") or "",options.get("accent_word") or "")
+        zoom = camera(cues,options.get("zoom"),fps)
+        if mode in ("impact","story","face","dynamic","speaker","duet"):
+            pairs = [] if mode in ("speaker","duet") else None
+            tracked = face_positions(source_path, start, end, .45 if pairs is not None else .65,pairs)
+            positions = tracked if mode=="speaker" else smooth_crop_path(tracked)
             inset = (cinematic or options.get("finish")=="editorial") and height>width
             square = mode=="story" and height>width
             frame_h = round(width*.422)*2 if inset else width if square else height
             options = {**options,"inset":inset,"duration":dur}
-            if reframe_mode in ("impact","story","auto", "dynamic") and len(positions) >= 2:
+            dual = mode=="duet" and height>width and len(pairs)>=max(2,.65*dur/.45)
+            if dual:
+                panels = []
+                for side in (1,2):
+                    track = [(row[0]-start,*row[side]) for row in pairs]
+                    track = track[::math.ceil(len(track)/28)]
+                    panels.append(dynamic_crop_filter(src_w,src_h,width,height//2,track))
+                vf = f"split=2[lt][rt];[lt]{panels[0]}[top];[rt]{panels[1]}[bottom];[top][bottom]vstack"
+                options = {**options,"inset":False}
+                inset = False
+            elif reframe_mode in ("impact","story","auto", "dynamic","speaker","duet") and len(positions) >= 2:
                 stride = math.ceil(len(positions)/28)
                 positions = [(t-start, x, y) for t,x,y in positions[::stride]]
+                if mode=="speaker":
+                    cuts = []
+                    for point in positions:
+                        if cuts and abs(point[1]-cuts[-1][1])>.23:
+                            cuts.append((point[0]-.04,*cuts[-1][1:]))
+                        cuts.append(point)
+                    positions = cuts
                 dyn = dynamic_crop_filter(src_w, src_h, width, frame_h, positions)
                 vf = dyn or crop_filter_for_reframing(src_w, src_h, width, height, mode, positions, crop_x, crop_y, use_gpu_filters)
             else:
                 vf = crop_filter_for_reframing(src_w, src_h, width, frame_h, "face", positions, crop_x, crop_y, use_gpu_filters)
+            vf += zoom
             if inset:
                 vf += f",eq=brightness=-0.055:contrast=1.04,pad={width}:{height}:0:(oh-ih)/2:black"
             elif square:
@@ -489,7 +534,7 @@ def render_clip(
                 vf += f",scale={int(width*1.12)//2*2}:{int(height*1.12)//2*2},crop={width}:{height}"
             vf += ",setsar=1"
         else:
-            vf = crop_filter_for_reframing(src_w, src_h, width, height, mode, None, crop_x, crop_y, use_gpu_filters)
+            vf = crop_filter_for_reframing(src_w, src_h, width, height, mode, None, crop_x, crop_y, use_gpu_filters)+zoom
 
         finish = options.get("finish")
         if finish == "smooth":
@@ -503,6 +548,12 @@ def render_clip(
             _cb(35, "Building captions")
             ass_path = dirs["tmp"] / f"{clip_id}.ass"
             caption_ass_path((caption_segments or []) if burn_captions else [], ass_path, style=caption_style, exclude_before=start, options=options)
+            if burn_captions and options.get("depth","off")!="off" and cues:
+                _cb(38,"Masking the speaker at selected words")
+                events = titles(source_path,start,dur,cues,options["depth"],vf,fps,
+                                settings.FFMPEG_BIN,run_media,_fmt_ass_time,cancelled,options.get("inset",False))
+                if events:
+                    merge_titles(ass_path,events)
             vf = vf + f",subtitles={_esc_subtitles_path(ass_path)}"
 
         graph = ["-vf",vf]

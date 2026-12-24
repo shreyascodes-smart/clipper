@@ -34,7 +34,9 @@ To run the offline acceptance checks with a short Hindi or Hinglish speech file,
 
 ### Cinematic assets
 
-Run `.venv/Scripts/python backend/setup_cinema.py` from the project root to cache the optional assets. This contacts Freesound. If uv is installed it also fetches the pinned Earshot renderer from GitHub to synthesize a bass hit. No project footage or transcripts are uploaded. Restart the launcher after setup.
+Run `.venv/Scripts/python backend/setup_cinema.py` from the project root to cache MODNet from Hugging Face and effects from Freesound. If uv is installed it also fetches the pinned Earshot renderer from GitHub to synthesize a bass hit. No project footage or transcripts are uploaded. Restart the launcher after setup.
+
+Choose Serif, Bold, Outline or Off for behind-speaker text. Camera movement is independent. The editor accepts one exact spoken word to override automatic accents. Captions must be enabled for depth titles. If the mask is unreliable or the model is missing, ordinary captions remain. Review the rendered clip for hair edges and fast movement. Speaker estimates speaking turns from mouth movement. Duet stacks two subjects only on portrait output with enough two-face detections. Use these modes for a stable two-person camera angle.
 
 Choose Cinematic for a 96 BPM underscore and timed effects ducked under dialogue. Cinematic with original audio skips the mix. Both use only the source video.
 

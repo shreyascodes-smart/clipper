@@ -41,6 +41,9 @@ Final check on the installed system
 
 ### Phase 2B cinematic finish
 
+- Source-only depth titles use MODNet on short accent windows. Serif, Bold, Outline and Off are available on creation, recuts and in the editor. Slow and quick zooms work independently. The editor supports exact word targeting, mouth-motion framing and stacked two-person portrait layouts.
+- The 15.42s interview preview rendered in 25.47s at 720x1280. Reviewed the speaker mask on the chosen word and removed duplicate foreground lettering. Five focused tests and the Vite build passed. Multi-person framing remains heuristic and needs review on other recordings.
+
 - Cinematic now uses only the original footage. Removed automatic stock cutaways, depth titles on inserts and stock downloads. Animated captions, count-ups, drawn accents and optional dialogue-aware audio remain.
 
 ### Phase 2A
