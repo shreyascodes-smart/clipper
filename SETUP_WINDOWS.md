@@ -32,6 +32,10 @@ To run the offline acceptance checks with a short Hindi or Hinglish speech file,
 
 ## Optional NVIDIA acceleration and editing presets
 
+For GPU portrait masks on this Windows setup, install the GPU dependencies listed below and run `.venv/Scripts/python -m pip install --no-deps --target .venv/ortgpu onnxruntime-gpu==1.24.4` from the repository root. This isolates the GPU wheel from Whisper's CPU package. Restart the app. Look for the portrait backend in the server log after a depth render. The worker accepts one or two simultaneous renders via MAX_CONCURRENT_RENDERS. Set it to 1 on low-memory machines.
+
+Choose caption placement, font and frame rate under Typography & motion. Centered and lower captions group words at pauses and apply light display-only cleanup. Saved transcript words and SRT remain unchanged. Behind only shows occasional selected words. Preset captions use the existing style settings. Fast 60 fps blends adjacent frames with scene-change detection. Motion-compensated 60 fps estimates movement and takes significantly longer. Both use CPU filters before NVENC on supported GPUs.
+
 ### Cinematic assets
 
 Run `.venv/Scripts/python backend/setup_cinema.py` from the project root to cache MODNet from Hugging Face and effects from Freesound. If uv is installed it also fetches the pinned Earshot renderer from GitHub to synthesize a bass hit. No project footage or transcripts are uploaded. Restart the launcher after setup.

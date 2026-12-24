@@ -18,7 +18,8 @@ setup_logging()
 logger = logging.getLogger("clippers.worker")
 
 settings = get_settings()
-_render_semaphore = asyncio.Semaphore(settings.MAX_CONCURRENT_RENDERS)
+_limit = max(1,min(2,settings.MAX_CONCURRENT_RENDERS))
+_render_semaphore = asyncio.Semaphore(_limit)
 _transcription_semaphore = asyncio.Semaphore(1)  # Only 1 transcription at a time to avoid VRAM contention
 _worker_task: asyncio.Task | None = None
 _stop = asyncio.Event()
@@ -51,29 +52,50 @@ async def stop_worker() -> None:
 
 
 async def _loop() -> None:
-    while not _stop.is_set():
-        job = await _pop_queued()
-        if job:
-            try:
-                job_manager.active.add(job.id)
-                current = await job_manager.get(job.id)
-                if current and current.status == JobStatus.QUEUED:
-                    await _dispatch(current)
-            finally:
-                job_manager.active.discard(job.id)
-                job_manager.cancelled.discard(job.id)
-        else:
-            await asyncio.sleep(1.5)
+    running = {}
+
+    async def execute(job):
+        try:
+            current = await job_manager.get(job.id)
+            if current and current.status == JobStatus.QUEUED:
+                await _dispatch(current)
+        except Exception:
+            logger.exception("Unexpected worker failure for %s",job.id)
+        finally:
+            job_manager.active.discard(job.id)
+            job_manager.cancelled.discard(job.id)
+            running.pop(job.id,None)
+
+    try:
+        while not _stop.is_set():
+            busy = {key for key,_ in running.values()}
+            if len(running)<_limit+1:
+                jobs = await _pop_queued(tuple(running))
+                for job in jobs:
+                    render = job.type=="RENDER_CLIP"
+                    key = (job.result or {}).get("clip_id",job.id) if render else "pipeline"
+                    if key in busy or (render and len(busy-{"pipeline"})>=_limit):
+                        continue
+                    job_manager.active.add(job.id)
+                    running[job.id] = (key,asyncio.create_task(execute(job)))
+                    busy.add(key)
+            if running:
+                await asyncio.wait([task for _,task in running.values()],timeout=.5,
+                                   return_when=asyncio.FIRST_COMPLETED)
+            else:
+                await asyncio.sleep(.6)
+    finally:
+        await asyncio.gather(*(task for _,task in running.values()))
 
 
-async def _pop_queued():
+async def _pop_queued(active):
     async with async_session_factory() as session:
         from sqlalchemy import select
         from app.db.models import Job
         res = await session.execute(
-            select(Job).where(Job.status == JobStatus.QUEUED).order_by(Job.created_at.asc()).limit(1)
+            select(Job).where(Job.status == JobStatus.QUEUED,Job.id.not_in(active)).order_by(Job.created_at.asc())
         )
-        return res.scalar_one_or_none()
+        return res.scalars().all()
 
 
 async def _dispatch(job) -> None:

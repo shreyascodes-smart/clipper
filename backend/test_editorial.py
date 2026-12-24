@@ -3,6 +3,21 @@ from app.services.segmentation import generate_candidates
 from app.services.moments import takeaway
 
 
+def test_centered_copy_does_not_change_source():
+    words = [{"start":i*.24,"end":i*.24+.2,"word":word} for i,word in
+             enumerate("You have be your best self when you're least motivated.".split())]
+    lines = compose([{"words":words}],0,{"layout":"center","typeface":"book"},str)
+    text = " ".join(line.split("}")[-1].strip() for line in lines)
+    assert text == "You have to be your best self when you're least motivated."
+    assert words[1]["word"] == "have"
+    assert all("540,960" in line and r"\N" not in line for line in lines)
+
+
+def test_sparse_layout_has_no_foreground_caption():
+    assert not compose([{"words":timed("This is a short sentence.")}],0,
+                       {"layout":"behind","depth":"serif"},str)
+
+
 def test_takeaway():
     filler = "Gotta do this, gotta do this, gotta do this."
     lesson = "They don't put the work behind the dream."

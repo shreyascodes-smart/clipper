@@ -2,6 +2,7 @@
 import logging
 import re
 from functools import lru_cache
+from threading import Lock
 
 import cv2
 import numpy as np
@@ -51,14 +52,33 @@ def camera(cues, strength, fps):
     return f",fps={fps},perspective=" + ":".join("'"+x+"'" for x in corners)+":eval=frame"
 
 
-@lru_cache(maxsize=1)
+_load = Lock()
+
+
 def model():
+    with _load:
+        return _session()
+
+
+@lru_cache(maxsize=1)
+def _session():
     import onnxruntime as ort
     from huggingface_hub import hf_hub_download
     path = hf_hub_download("Xenova/modnet","onnx/model.onnx",local_files_only=True)
     opts = ort.SessionOptions()
     opts.intra_op_num_threads = 3
-    return ort.InferenceSession(path,opts,providers=["CPUExecutionProvider"])
+    providers = ["CPUExecutionProvider"]
+    if "CUDAExecutionProvider" in ort.get_available_providers():
+        from .transcription import available_device
+        if available_device()=="cuda":
+            providers.insert(0,("CUDAExecutionProvider",{"gpu_mem_limit":768*1024*1024,
+                "cudnn_conv_algo_search":"HEURISTIC","arena_extend_strategy":"kSameAsRequested"}))
+    try:
+        session = ort.InferenceSession(path,opts,providers=providers)
+    except Exception:
+        session = ort.InferenceSession(path,opts,providers=["CPUExecutionProvider"])
+    logging.getLogger(__name__).info("Portrait backend %s", session.get_providers()[0])
+    return session
 
 
 def silhouette(mask):
@@ -76,7 +96,7 @@ def silhouette(mask):
     return " ".join(paths)
 
 
-def titles(source, start, duration, cues, style, vf, fps, ffmpeg, run, stamp, cancelled, inset=False):
+def titles(source, start, duration, cues, style, vf, fps, ffmpeg, run, stamp, cancelled, inset=False, face="book"):
     if not cues or style not in ("serif","bold","outline"):
         return []
     try:
@@ -96,7 +116,8 @@ def titles(source, start, duration, cues, style, vf, fps, ffmpeg, run, stamp, ca
         if result.returncode:
             raise RuntimeError(result.stderr.decode(errors="replace")[-600:])
         frames = np.frombuffer(result.stdout,np.uint8).reshape(-1,448,256,3)
-        font = "Times New Roman" if style=="serif" else "Arial Black"
+        from .editorial import typeface
+        font = typeface(face)[0] if style=="serif" else "Gill Sans MT"
         if re.search("[\u0900-\u097f]",word):
             font = "Nirmala UI"
         word = word.upper()
@@ -125,7 +146,7 @@ def titles(source, start, duration, cues, style, vf, fps, ffmpeg, run, stamp, ca
             fade = max(0,min(1,(seconds+.03)/.22,(length-seconds)/.25))
             y = 674+round(45*(1-min(1,seconds/.35))**3)
             alpha = round(255*(1-.95*fade))
-            tags = (rf"{{\an5\pos(540,{y})\fn{font}\fs{size}\b0\i0\shad0\alpha&H{alpha:02X}&"
+            tags = (rf"{{\an5\pos(540,{y})\fn{font}\fs{size}\b{int(style=='bold')}\i0\shad0\alpha&H{alpha:02X}&"
                     rf"{ink}\iclip({path})}}")
             events.append(f"Dialogue: -1,{stamp(a+seconds)},{stamp(min(a+length,a+(i+1)/15))},Default,,0,0,0,,{tags}{word}\n")
     return events

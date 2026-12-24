@@ -46,7 +46,8 @@ async def start_analysis(project_id: str, req: Optional[SegmentRequest] = None):
 
 @router.post("/projects/{project_id}/recut")
 async def recut(project_id: str, style: str, focus: str = Body("",embed=True,max_length=300), finish: str = "natural",
-                depth: str = "off", zoom: str = "off"):
+                depth: str = "off", zoom: str = "off", layout: str = "preset",
+                typeface: str = "book", interpolation: str = "off"):
     if style not in {"auto","impact","story","classic","podcast"}:
         raise HTTPException(400,"Unknown editing style")
     async with analysis_lock:
@@ -57,7 +58,9 @@ async def recut(project_id: str, style: str, focus: str = Body("",embed=True,max
         for job in await job_manager.list_by_project(project_id):
             if job.status not in (JobStatus.COMPLETED,JobStatus.FAILED,JobStatus.CANCELLED):
                 raise HTTPException(409,"Wait for the current batch to finish")
-        job = await job_manager.create(uuid.uuid4().hex,"ANALYZE",project_id=project_id,result={"recut":style,"focus":focus,"finish":finish,"depth":depth,"zoom":zoom})
+        job = await job_manager.create(uuid.uuid4().hex,"ANALYZE",project_id=project_id,
+            result={"recut":style,"focus":focus,"finish":finish,"depth":depth,"zoom":zoom,
+                    "layout":layout,"typeface":typeface,"interpolation":interpolation})
         return {"job_id":job.id}
 
 
@@ -140,6 +143,7 @@ async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[Segm
             for c in candidates:
                 import hashlib
                 identity = (options.get("finish"),c["explanation"])
+                identity += tuple(options.get(k) for k in ("layout","typeface","interpolation"))
                 if options.get("depth","off")!="off" or options.get("zoom","off")!="off":
                     identity += (options.get("depth"),options.get("zoom"))
                 if options.get("finish") in ("editorial","cinema","cinema-dry"):
@@ -181,6 +185,8 @@ async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[Segm
         await create_clips_batch(BatchCreate(project_id=project_id, candidate_ids=ids[:count],
             finish=options.get("finish","natural"),
             depth=options.get("depth","off"),zoom=options.get("zoom","off"),
+            layout=options.get("layout","preset"),typeface=options.get("typeface","book"),
+            interpolation=options.get("interpolation","off"),
             width=width, height=height, style=options.get("style","auto"), intro=options.get("intro",False), captions=options.get("captions", True)))
         await job_manager.update_progress(job_id, status="COMPLETED", progress=100, message="Analysis complete")
     except Exception as exc:  # noqa

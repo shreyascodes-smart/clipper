@@ -77,7 +77,7 @@ export default function NewProjectPage() {
             <select name="finish">
               <option value="cinema">Cinematic · music and SFX</option>
               <option value="cinema-dry">Cinematic · original audio</option>
-              <option value="editorial">Editorial · layered type, quote reveals and inset framing</option><option value="natural">Natural · light detail enhancement</option><option value="motion">Kinetic · animated captions and emphasis</option><option value="smooth">Kinetic + 60 fps · slower interpolation</option><option value="off">Original look</option></select>
+              <option value="editorial">Editorial · layered type, quote reveals and inset framing</option><option value="natural">Natural · light detail enhancement</option><option value="motion">Kinetic · animated captions and emphasis</option><option value="off">Original look</option></select>
             <small className="text-muted-foreground">Both Cinematic options use only your video footage.</small>
           </label>
           <MotionControls/>

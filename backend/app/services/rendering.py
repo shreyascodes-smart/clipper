@@ -1,5 +1,6 @@
 """Clip rendering: FFmpeg encode, dynamic vertical reframing, caption burn-in, QC."""
 import math
+from functools import lru_cache
 import os
 import re
 import subprocess
@@ -40,6 +41,7 @@ def probe(path: Path) -> Dict[str, Any]:
     return json.loads(res.stdout)
 
 
+@lru_cache(maxsize=1)
 def choose_encoder() -> Tuple[str, List[str], bool]:
     """Prefer NVENC (NVIDIA), then AMF (AMD), then software libx264.
     
@@ -96,8 +98,18 @@ def face_positions(video_path: Path, start: float, end: float, sample_every: flo
     speaker, switched = None, start-2
     t = start
     try:
+        rate = cap.get(cv2.CAP_PROP_FPS)
+        sequential = 1<=rate<=90 and sample_every<=.8
+        cap.set(cv2.CAP_PROP_POS_MSEC,start*1000)
+        cursor = 0
         while t <= end:
-            cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
+            if sequential:
+                target = round((t-start)*rate)
+                while cursor<target and cap.grab():
+                    cursor+=1
+                cursor+=1
+            elif t>start:
+                cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
             ok, frame = cap.read()
             if not ok:
                 break
@@ -333,7 +345,7 @@ def caption_ass_path(segments: List[Dict[str, Any]], out_path: Path, style: str 
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
     lines = [header]
-    if options.get("finish") in ("editorial","cinema","cinema-dry"):
+    if options.get("layout") in ("center","lower","behind") or options.get("finish") in ("editorial","cinema","cinema-dry"):
         from .editorial import compose
         lines.extend(compose(segments,exclude_before,options,_fmt_ass_time))
         out_path.write_text("".join(lines),encoding="utf8")
@@ -492,7 +504,13 @@ def render_clip(
         vf = ""
         from .depth import accents, camera, titles, merge_titles
         cues = accents(caption_segments,start,dur,options.get("emphasis") or "",options.get("accent_word") or "")
-        zoom = camera(cues,options.get("zoom"),fps)
+        from fractions import Fraction
+        try:
+            source_rate = float(Fraction(video.get("avg_frame_rate","0/0"))) or fps
+        except (ValueError,ZeroDivisionError):
+            source_rate = fps
+        camera_rate = round(min(fps,source_rate),4)
+        zoom = camera(cues,options.get("zoom"),camera_rate)
         if mode in ("impact","story","face","dynamic","speaker","duet"):
             pairs = [] if mode in ("speaker","duet") else None
             tracked = face_positions(source_path, start, end, .45 if pairs is not None else .65,pairs)
@@ -537,11 +555,12 @@ def render_clip(
             vf = crop_filter_for_reframing(src_w, src_h, width, height, mode, None, crop_x, crop_y, use_gpu_filters)+zoom
 
         finish = options.get("finish")
-        if finish == "smooth":
-            from fractions import Fraction
-            rate = video.get("avg_frame_rate","0/0")
-            if rate not in ("0/0", "0") and float(Fraction(rate)) < 59:
-                vf += ",tpad=stop_mode=clone:stop_duration=0.15,minterpolate=fps=60:mi_mode=mci:me_mode=bidir:me=epzs:mb_size=16:search_param=8:scd=fdiff"
+        interpolation = options.get("interpolation","fast" if finish=="smooth" else "off")
+        if interpolation in ("fast","flow") and fps==60:
+            if source_rate < 59:
+                vf += ",tpad=stop_mode=clone:stop_duration=0.15"
+                vf += (",framerate=fps=60:scene=8.2:flags=scd" if interpolation=="fast" else
+                       ",minterpolate=fps=60:mi_mode=mci:me_mode=bidir:me=epzs:mb_size=16:search_param=8:scd=fdiff")
         if cinematic or finish in ("natural","motion","smooth","editorial"):
             vf += ",unsharp=5:5:0.23:3:3:0,eq=contrast=1.015:saturation=1.025"
         if (burn_captions and caption_segments) or options.get("inset"):
@@ -550,10 +569,12 @@ def render_clip(
             caption_ass_path((caption_segments or []) if burn_captions else [], ass_path, style=caption_style, exclude_before=start, options=options)
             if burn_captions and options.get("depth","off")!="off" and cues:
                 _cb(38,"Masking the speaker at selected words")
-                events = titles(source_path,start,dur,cues,options["depth"],vf,fps,
-                                settings.FFMPEG_BIN,run_media,_fmt_ass_time,cancelled,options.get("inset",False))
+                events = titles(source_path,start,dur,cues,options["depth"],vf.split(",tpad=")[0],camera_rate,
+                                settings.FFMPEG_BIN,run_media,_fmt_ass_time,cancelled,options.get("inset",False),options.get("typeface","book"))
                 if events:
                     merge_titles(ass_path,events)
+                elif options.get("layout")=="behind":
+                    caption_ass_path(caption_segments,ass_path,style=caption_style,exclude_before=start,options={**options,"layout":"center"})
             vf = vf + f",subtitles={_esc_subtitles_path(ass_path)}"
 
         graph = ["-vf",vf]

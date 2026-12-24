@@ -520,12 +520,12 @@ export default function ClipEditorPage() {
 
             <div className="col-span-2 panel p-4">
               <label className="block mb-4">Finish
-                <select className="block w-full" value={settings.finish||"off"} onChange={e=>setSettings({...settings,finish:e.target.value,fps:e.target.value==="smooth"?60:30})}>
+                <select className="block w-full" value={settings.finish==="smooth"?"motion":settings.finish||"off"} onChange={e=>setSettings({...settings,finish:e.target.value})}>
                   <option value="cinema">Cinematic · music and SFX</option><option value="cinema-dry">Cinematic · original audio</option>
-                  <option value="editorial">Editorial</option><option value="motion">Kinetic</option><option value="smooth">Kinetic + 60 fps</option><option value="natural">Natural</option><option value="off">Original look</option>
+                  <option value="editorial">Editorial</option><option value="motion">Kinetic</option><option value="natural">Natural</option><option value="off">Original look</option>
                 </select>
               </label>
-              <MotionControls editor value={{depth:settings.depth||"off",zoom:settings.zoom||"off",accent_word:settings.accent_word}} onChange={motion=>setSettings({...settings,...motion})}/>
+              <MotionControls editor value={{layout:settings.layout||"preset",typeface:settings.typeface||"book",interpolation:settings.interpolation||(settings.fps===60?"fast":"off"),depth:settings.depth||"off",zoom:settings.zoom||"off",accent_word:settings.accent_word}} onChange={motion=>setSettings({...settings,...motion,fps:motion.interpolation==="off"?30:60})}/>
               <div className="font-semibold my-3">Caption style</div>
               <div className="grid gap-2 grid-cols-3">
                 {STYLES.map((s) => (
@@ -573,8 +573,7 @@ export default function ClipEditorPage() {
                   <input type="radio" checked={settings.width === 720} onChange={() => setSettings({ ...settings, width: 720, height: 1280 })} />
                 </div>
                 <div className="flex items-center gap-2">
-                  <label className="text-sm cursor-pointer">30 fps</label>
-                  <input type="radio" checked={settings.fps === 30} onChange={() => setSettings({ ...settings, fps: 30 })} />
+                  <span className="text-sm">{settings.fps} fps · adjust in Typography &amp; motion</span>
                 </div>
               </div>
             </div>

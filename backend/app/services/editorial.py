@@ -2,6 +2,49 @@
 import re
 from pathlib import Path
 import os
+from functools import lru_cache
+
+
+@lru_cache(maxsize=8)
+def typeface(key):
+    from PIL import ImageFont
+    filename = {"book":"BASKVILL.TTF","classic":"GARABD.TTF","modern":"GIL_____.TTF",
+                "hindi":"Nirmala.ttf"}.get(key,"BASKVILL.TTF")
+    try:
+        face = ImageFont.truetype(filename,100)
+        return face.getname()[0],face
+    except OSError:
+        return "Georgia",None
+
+
+def phrases(words):
+    # Balance short lines and avoid leaving articles at the end of a phrase.
+    stops = set("a the of to in with and or is your my an for have you i be when if where that these those but about on these just you're their our".split())
+    n = len(words)
+    cost,ends = [0.]*(n+1),[0]*n
+    for i in reversed(range(n)):
+        best = float("inf")
+        for j in range(i,min(n,i+8)):
+            if j>i and (words[j][0]-words[j-1][1]>.42 or words[j-1][2].endswith((".","?","!","।"))):
+                break
+            text = " ".join(w[2] for w in words[i:j+1])
+            span = words[j][1]-words[i][0]
+            if j>i and (len(text)>29 or span>2.5):
+                break
+            last = words[j][2].lower()
+            loss = cost[j+1]+1+abs(len(text)-18)*.13+max(0,.75-span)*6
+            loss += 4*(last in stops)+2*(i==j)-1.2*last.endswith((",",".","?","!","।"))
+            if j+1<n:
+                following = words[j+1][2].casefold()
+                loss -= 1.6*(following in {"when","if","where","but","because","while","and"})
+                loss += 3*((last,following.rstrip(".,!?")) in {("best","self"),("going","to")})
+            if loss<best:
+                best,ends[i] = loss,j+1
+        cost[i] = best
+    i = 0
+    while i<n:
+        yield words[i:ends[i]]
+        i = ends[i]
 
 
 def compose(segments, start, options, stamp):
@@ -25,6 +68,32 @@ def compose(segments, start, options, stamp):
             if text and w["end"]>start:
                 words.append((max(0,w["start"]-start),w["end"]-start,text))
     if not words:
+        return events
+    layout = options.get("layout")
+    if layout in ("center","lower","behind"):
+        if layout=="behind" and options.get("depth","off")!="off":
+            return events
+        y = 960 if layout!="lower" else (1230 if options.get("inset") else 1430)
+        # Repair an omitted infinitive only in display copy, never in saved words.
+        for i in range(1,len(words)-1):
+            if (words[i-1][2].casefold() in {"you","we","they","i"} and
+                    words[i][2].casefold()=="have" and words[i+1][2].casefold()=="be" and
+                    words[i+1][0]-words[i][1]<.25):
+                words[i] = (*words[i][:2],words[i][2]+" to")
+        groups = list(phrases(words))
+        for i,g in enumerate(groups):
+            text = " ".join(w[2] for w in g)
+            text = re.sub(r"\s+([.,!?।])",r"\1",text).replace(" -","-").replace(" '","’")
+            key = "hindi" if re.search("[\u0900-\u097f]",text) else options.get("typeface","book")
+            name,face = typeface(key)
+            length = face.getlength(text) if face else len(text)*65
+            size = min(84 if key!="modern" else 73,int(89200/max(1,length)))
+            a = g[0][0]
+            b = min(g[-1][1]+.16,groups[i+1][0][0] if i+1<len(groups) else g[-1][1]+.16)
+            tags = (rf"\an5\q2\fn{name}\fs{size}\b{int(key=='classic')}\i0\c&HEDF5FA&"
+                    rf"\3c&H181818&\3a&H90&\4a&H50&\bord1\shad2\blur0.5"
+                    rf"\move(540,{y+9},540,{y},0,150)\fad(55,58)")
+            draw(a,b,tags,text)
         return events
     quote = options.get("emphasis","").strip().split()
     begin = next((i for i in range(len(words)) if 4<=len(quote)<=15 and

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import MotionControls from "../components/MotionControls";
+import MotionControls, {defaults} from "../components/MotionControls";
 import { useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { Button } from "../components/ui/button";
@@ -18,7 +18,7 @@ export default function AnalysisPage() {
   const [recutStatus,setRecutStatus]=useState("");
   const [focus,setFocus]=useState("");
   const [finish,setFinish]=useState("cinema");
-  const [motion,setMotion]=useState({depth:"serif",zoom:"soft"});
+  const [motion,setMotion]=useState(defaults);
   const [error,setError] = useState("");
   const [cleared,setCleared]=useState<string[]>(JSON.parse(localStorage.getItem("cleared-"+id)||"[]"));
   const active = jobs.filter(j=>!["COMPLETED","FAILED","CANCELLED"].includes(j.status));
@@ -136,7 +136,7 @@ export default function AnalysisPage() {
         <select aria-label="Finish" value={finish} onChange={e=>setFinish(e.target.value)}>
           <option value="cinema">Cinematic · music and SFX</option>
           <option value="cinema-dry">Cinematic · original audio</option>
-          <option value="editorial">Editorial · layered type and quotes</option><option value="motion">Kinetic captions</option><option value="smooth">Kinetic + 60 fps (slower)</option><option value="natural">Natural</option><option value="off">Original look</option></select>
+          <option value="editorial">Editorial · layered type and quotes</option><option value="motion">Kinetic captions</option><option value="natural">Natural</option><option value="off">Original look</option></select>
         <label>New cuts · saved transcript, automatic length, no title <select value={style} onChange={e=>setStyle(e.target.value)}>
           <option value="auto">Automatic</option><option value="podcast">Podcast · favor Q&amp;A</option><option value="impact">Punchline · 9–19s</option><option value="story">Story · 30–60s</option><option value="classic">Classic</option>
         </select></label>
@@ -161,7 +161,7 @@ export default function AnalysisPage() {
           return <article key={c.id} className="panel p-4 space-y-3">
             <div className="text-xs uppercase tracking-wide text-muted-foreground">{c.settings?.finish==="editorial"?(m?.overlap_group?.startsWith("v3-")?"Editorial draft · ":"Editorial · "):""}{m?.overlap_group?.includes("-podcast-")?"Podcast":c.settings?.caption_style||"Classic"}</div>
             {c.settings?.finish?.startsWith("cinema") && <span className="text-xs text-primary">{c.settings.finish==="cinema"?"Cinematic · music and SFX":"Cinematic · original audio"}</span>}
-            {c.settings?.depth && <div className="text-xs text-muted-foreground">Behind speaker · {c.settings.depth} / Zoom · {c.settings.zoom||"off"}</div>}
+            {c.settings?.depth && <div className="text-xs text-muted-foreground">{c.settings.layout||"preset"} · {c.fps} fps · {c.settings.typeface||c.settings.depth} · {c.settings.zoom||"off"} zoom</div>}
             <h3>#{m?.rank} {m?.title}</h3>
             {["editorial","cinema","cinema-dry"].includes(c.settings?.finish) && m?.topic && m.topic!==m.title && m.transcript_excerpt?.includes(m.topic) && (m.explanation?.includes("question and response") || /[.!।]$/.test(m.topic)) &&
               <blockquote className="border-l-2 border-primary pl-3 font-serif italic text-lg">“{m.topic}”</blockquote>}

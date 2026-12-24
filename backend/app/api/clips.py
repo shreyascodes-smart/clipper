@@ -46,6 +46,9 @@ class ClipOut(BaseModel):
 
 
 class BatchCreate(BaseModel):
+    layout: str = "preset"
+    typeface: str = "book"
+    interpolation: str = "off"
     depth: str = "off"
     zoom: str = "off"
     finish: str = "natural"
@@ -114,6 +117,8 @@ async def create_clips_batch(payload: BatchCreate):
             look = {"caption_style":style,"reframe_mode":style} if style in ("impact","story") else {}
             look["emphasis"] = cand.topic or ""
             look.update(depth=payload.depth,zoom=payload.zoom)
+            rate = "fast" if payload.finish=="smooth" and payload.interpolation=="off" else payload.interpolation
+            look.update(layout=payload.layout,typeface=payload.typeface,interpolation=rate)
             clip = Clip(
                 id=uuid.uuid4().hex,
                 project_id=payload.project_id,
@@ -123,7 +128,7 @@ async def create_clips_batch(payload: BatchCreate):
                 duration=round(cand.end_time - cand.start_time, 3),
                 width=payload.width,
                 height=payload.height,
-                fps=60 if payload.finish=="smooth" else payload.fps,
+                fps=60 if rate in ("fast","flow") else payload.fps,
                 status="pending",
                 settings={**look,"finish":payload.finish,"burn_captions": payload.captions, "intro": payload.intro},
             )

@@ -2,6 +2,12 @@
 
 See the latest validation below for the current status. Earlier entries record the original checkpoints.
 
+## Phase 2C performance and caption layouts
+
+- The worker dispatches two distinct renders and one serial ingest/analysis lane. Face sampling uses sequential decoding for close intervals. Portrait masks use an optional isolated CUDA runtime with CPU fallback. Encoder detection is cached.
+- New Project, Analysis and Clip Editor offer centered or lower single lines, sparse background words, or the existing presets. Windows fonts include Baskerville Old Face, Garamond and Gill Sans MT. Fast 60 fps uses scene-aware CPU frame blending. Motion compensation remains slower. NVENC handles encoding on the tested RTX 4050.
+- Two overlapping 15.42s original-footage renders at 720x1280 finished in approximately 27s total. The 30 fps depth clip used CUDA and had 463 frames. The 60 fps centered clip had 926 frames. Reviewed sample frames and checked range playback. The frontend build, seven focused tests and the disposable smoke export with TEST_CONTEXT=1 passed. Longer projects and other hardware may perform differently.
+
 ## Phase 0
 Reproduced the completed-ingest stall at 0bf4f8e. See PROJECT_AUDIT.md and commit 8ffdaac.
 
