@@ -29,6 +29,15 @@ def check(root):
     pixel=decode("-vframes","1","-vf","crop=2:2","-pix_fmt","rgb24","-f","rawvideo")
     assert pixel[0]>200 and pixel[1]<50,pixel
     assert any(decode("-vn","-f","s16le"))
+    # No original footage needed for a pinned base. Preview and export start at zero.
+    from types import SimpleNamespace
+    clip=SimpleNamespace(output_path=result.output_path,project_id="check",duration=3,id="test")
+    pinned=studio.generated_base(clip,studio.ensure_project_dirs("check"))
+    replay=studio.render(pinned,"check","copy",Path("unused"),100,103,720,1280,30,lambda *args:None,lambda:False)
+    assert replay.ok,replay.error
+    result=replay
+    assert decode("-vframes","1","-vf","crop=2:2","-pix_fmt","rgb24","-f","rawvideo")[0]>200
+    print("Verified generated base survives timeline export")
     print("Verified 1440p overlay, two camera keys and solo audio")
 
 

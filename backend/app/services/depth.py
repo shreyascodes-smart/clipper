@@ -13,7 +13,7 @@ def accents(segments, start, duration, emphasis, custom=""):
     preferred = set(re.findall(r"\w+", emphasis.casefold()))
     target = custom.strip().casefold()
     choices = []
-    stop = set("because would could should their about these those there's before thing things really going something where which what there they're being that's you're having every still actually people think gotta don't gonna".split())
+    stop = set("absolutely extremely consistently everywhere literally probably basically sometimes obviously definitely exactly because would could should their about these those there's before thing things really going something where which what there they're being that's you're having every still actually people think gotta don't gonna".split())
     for seg in segments or []:
         for word in seg.get("words",[]):
             text = re.sub(r"[^\w%'-]", "", word["word"]).strip("-'")
@@ -26,7 +26,7 @@ def accents(segments, start, duration, emphasis, custom=""):
                     continue
             elif len(text)<5 or token in stop:
                 continue
-            score = (9*(token in preferred)+min(10,len(text))+
+            score = (9*(token in preferred)+min(8,len(text))+5*(token in {"mind","focus","present","attention","discipline","learn","losing","winning","failure","fear","motivation","motivated","dopamine","brain","stress","memory","action","sleep","control"})+
                      min(3,4*(word["end"]-word["start"]))+2*bool(re.search(r"\d",text)))
             choices.append((score,at,text))
     picked = []

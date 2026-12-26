@@ -22,6 +22,10 @@ def test_preview_phrases_match_all_looks():
              "track":r"\t(","frame":r"\p1"}
     for key in LOOKS:
         look=resolve({"looks":key},"",3)
+        if key=="inset":
+            assert look["depth"]=="serif" and look["layout"]=="preset"
+            assert "iclip" in "".join(compose(segments,0,{**look,"inset":True,"duration":3},str))
+            continue
         lines=compose(segments,0,look,str)
         assert effects[look["graphic"]] in "".join(lines)
         assert [line.split(",")[1:3] for line in lines if line.startswith("Dialogue: 1,")]==[

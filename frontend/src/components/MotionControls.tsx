@@ -2,14 +2,14 @@ import {useEffect,useRef,useState} from "react";
 import {Check,Pause,Play,RotateCcw,Sparkles} from "lucide-react";
 import "./motion.css";
 
-export const defaults={looks:"auto",variants:"false",layout:"match",typeface:"match",graphic:"match",interpolation:"off",depth:"off",zoom:"match"};
+export const defaults={looks:"auto",variants:"false",layout:"match",typeface:"match",graphic:"match",interpolation:"off",depth:"match",zoom:"match"};
 type Motion=typeof defaults & {accent_word?:string};
 type Look={name:string;typeface:string;graphic:string;zoom:string;layout:string;tint:string};
 type Catalog={looks:Record<string,Look>;fonts:Record<string,{family:string;size:number}>};
 type Word={start:number;end:number;word:string};
 type Plan={groups:{start:number;end:number;words:[number,number,string][]}[];cues:[number,string][];recommended:string};
 type Source={file?:File|null;src?:string;start?:number;duration?:number;emphasis?:string;words?:Word[];captions?:boolean};
-const graphics:Record<string,string>={still:"Clean cut",line:"Drawn underline",rise:"Soft rise",snap:"Scale in",track:"Word highlight",frame:"Sliding brackets"};
+const graphics:Record<string,string>={editorial:"Inset editorial",still:"Clean cut",line:"Drawn underline",rise:"Soft rise",snap:"Scale in",track:"Word highlight",frame:"Sliding brackets"};
 const cameras:Record<string,string>={off:"Locked",glide:"Push and hold",soft:"Slow push-in",punch:"Quick punch-in",drift:"Opening pullback"};
 const layouts={center:"Centered line",lower:"Lower line",behind:"Behind only",preset:"Legacy captions"};
 const sample=["Winning starts","long before","the finish line.","It starts","with discipline."];
@@ -74,11 +74,12 @@ function Preview({look,fonts,choice,file,src,start=0,plan,captions=true,duration
   const z=cues.length?({glide:.044*(1-cosine((t-last+span)/span)),drift:.032*cosine(t/4),
     soft:.036*cosine(distance/2.3),punch:.074*cosine(distance/1.45)} as Record<string,number>)[look.zoom]||0:0;
   const size=Math.min(font.size/10.8,150/Math.max(1,text.length));
-  const depth=choice.depth!=="off";
+  const depth=choice.depth==="match"?look.name==="Cinema inset":choice.depth!=="off";
+  const inset=depth||look.name==="Cinema inset";
   const accent=choice.accent_word||cue?.[1]||"DISCIPLINE";
   const since=t-(cue?.[0]??-10)+.15;
   return <div className="look-preview">
-    <div className="look-stage" aria-label="Portrait motion preview">
+    <div className={"look-stage"+(inset?" cinema-window":"")} aria-label="Portrait motion preview">
       <div className="look-shot" style={{transform:"scale("+(1/(1-2*z))+")"}}>
         {hasVideo?<video ref={video} src={url} muted playsInline preload="metadata" style={{objectPosition:focus+"% center"}}
           onLoadedMetadata={()=>seek(0)} onError={()=>setFailed(true)}/>:
@@ -97,9 +98,9 @@ function Preview({look,fonts,choice,file,src,start=0,plan,captions=true,duration
           </svg>}
       </div>
       {captions&&depth&&<span className="look-depth" style={{opacity:clamp(since*5)*clamp((1.55-since)*5),
-        fontFamily:choice.depth==="serif"?font.family:"Arial Black",fontSize:Math.min(19,136/accent.length)+"cqw",
+        fontFamily:["match","serif"].includes(choice.depth)?font.family:"Arial Black",fontSize:Math.min(19,136/accent.length)+"cqw",
         color:choice.depth==="outline"?"transparent":choice.depth==="bold"?"#ffcb9f":"ivory",WebkitTextStroke:choice.depth==="outline"?"1px ivory":undefined}}>{accent.toUpperCase()}</span>}
-      {captions&&text&&choice.layout!=="behind"&&<div className="look-caption" style={{top:look.layout==="lower"?"74.5%":"50%",fontFamily:font.family,
+      {captions&&text&&choice.layout!=="behind"&&<div className="look-caption" style={{top:graphic==="editorial"?"57%":look.layout==="lower"?(inset?"64%":"74.5%"):"50%",fontFamily:font.family,
         fontSize:size+"cqw",...fontStyle(key),color:look.tint,opacity:graphic==="rise"?enter:1,
         transform:"translate(-50%,-50%) translateY("+(graphic==="rise"?2*(1-enter):0)+"cqw) scale("+(graphic==="snap"?.92+.08*enter:1)+")"}}>
         {text.split(" ").map((w,i)=><span key={i} style={{color:graphic==="track"?(i!==index?"white":look.tint==="#FFFFFF"?"#FFDA68":look.tint):undefined}}>{i?" ":""}{w}</span>)}
@@ -180,7 +181,7 @@ export default function MotionControls({value,onChange,editor=false,...source}:S
         <div className="look-cards">
           {Object.entries(looks).map(([k,item])=><button type="button" key={k} aria-pressed={selected.includes(k)} onClick={()=>choose(k)}>
             <span className="flex items-center justify-between">{item.name}{selected.includes(k)&&<Check size={13}/>}</span>
-            <strong style={{fontFamily:fonts[item.typeface].family,...fontStyle(item.typeface),color:item.tint}}>{caps(item.typeface)?"BELIEVE":"Believe"}</strong>
+            <strong style={{fontFamily:fonts[item.typeface].family,...fontStyle(item.typeface),color:item.tint}}>{caps(item.typeface)?"BELIEVE":k==="inset"?"MINDSET":"Believe"}</strong>
             <span>{graphics[item.graphic]}</span>
           </button>)}
         </div>
@@ -199,7 +200,7 @@ export default function MotionControls({value,onChange,editor=false,...source}:S
         {select("graphic","Motion graphic",graphics)}
         {select("layout","Caption placement",layouts)}
         {select("zoom","Camera motion",cameras)}
-        {select("depth","Behind-speaker accents",{...(choice.layout==="behind"?{}:{off:"Off"}),serif:"Selected font",bold:"Bold",outline:"Outline"},false)}
+        {select("depth","Behind-speaker accents",{...(choice.layout==="behind"?{}:{match:"Follow look",off:"Off"}),serif:"Selected font",bold:"Bold",outline:"Outline"},false)}
         {select("interpolation","Frame rate",{off:"30 fps · standard",fast:"60 fps · fast blend",flow:"60 fps · motion compensated"},false)}
         {editor&&<label>Accent word<input className="input" maxLength={16} value={choice.accent_word||""} placeholder="Auto · or one spoken word" onChange={e=>update({accent_word:e.target.value})}/></label>}
       </div>

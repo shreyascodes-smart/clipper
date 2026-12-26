@@ -63,15 +63,18 @@ async def studio_source(clip_id):
 
 
 @router.get("/clips/{clip_id}/studio")
-async def open_studio(clip_id:str):
+async def open_studio(clip_id:str, raw:bool=False):
     clip,source,dirs = await studio_source(clip_id)
-    draft = dirs["metadata"]/f"{clip.id}.timeline.json"
-    original = await asyncio.to_thread(studio.initial,clip,dirs["base"])
+    timeline=bool((clip.settings or {}).get("studio"))
+    generated=None if raw or timeline else await asyncio.to_thread(studio.generated_base,clip,dirs)
+    suffix=f".{generated.generated}" if generated else ""
+    draft = dirs["metadata"]/f"{clip.id}{suffix}.timeline.json"
+    original = generated or await asyncio.to_thread(studio.initial,clip,dirs["base"])
     edit = studio.Edit.model_validate_json(draft.read_bytes()) if draft.exists() else original
     fonts = []
     for file in (dirs["base"]/"fonts").glob("*.ttf"):
         fonts.append({"id":file.stem,"name":studio.font_info(file)})
-    name,peaks = await asyncio.to_thread(studio.preview,clip,source)
+    name,peaks = await asyncio.to_thread(studio.preview,clip,source,edit.generated)
     return dict(url=f"/api/data/projects/{clip.project_id}/previews/{name}",fonts=fonts,
                 peaks=peaks,edit=edit,original=original,draft=draft.exists())
 
@@ -81,7 +84,8 @@ async def save_studio(clip_id:str, edit:studio.Edit):
     clip,_,dirs = await studio_source(clip_id)
     if any(s.b>clip.end_time-clip.start_time+.05 for s in edit.scenes):
         raise HTTPException(422,"Trim exceeds original clip")
-    atomic_write_bytes(dirs["metadata"]/f"{clip.id}.timeline.json",edit.model_dump_json().encode())
+    suffix=f".{edit.generated}" if edit.generated and not (clip.settings or {}).get("studio") else ""
+    atomic_write_bytes(dirs["metadata"]/f"{clip.id}{suffix}.timeline.json",edit.model_dump_json().encode())
     return {"saved":True}
 
 

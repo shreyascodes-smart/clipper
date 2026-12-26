@@ -345,7 +345,7 @@ def caption_ass_path(segments: List[Dict[str, Any]], out_path: Path, style: str 
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
     lines = [header]
-    if options.get("layout") in ("center","lower","behind") or options.get("finish") in ("editorial","cinema","cinema-dry"):
+    if options.get("inset") or options.get("layout") in ("center","lower","behind") or options.get("finish") in ("editorial","cinema","cinema-dry"):
         from .editorial import compose
         lines.extend(compose(segments,exclude_before,options,_fmt_ass_time))
         out_path.write_text("".join(lines),encoding="utf8")
@@ -519,14 +519,19 @@ def render_clip(
             source_rate = fps
         camera_rate = round(min(fps,source_rate),4)
         zoom = camera(cues,options.get("zoom"),camera_rate)
-        if mode=="speaker" or (options.get("finish")=="speaker-cut" and mode not in ("custom","center","duet")):
+        framed = height>width and (options.get("looks")=="inset" or options.get("depth","off")!="off")
+        if (mode=="speaker" or options.get("finish")=="speaker-cut" or framed) and mode not in ("custom","center","duet"):
             from .speaker import speaker_filter
-            if src_w/src_h > width/height:
-                vf = speaker_filter(source_path,start,dur,caption_segments,src_w,src_h,width,height,
+            window = round(width*.422)*2 if framed else height
+            if src_w/src_h > width/window:
+                vf = speaker_filter(source_path,start,dur,caption_segments,src_w,src_h,width,window,
                                     dirs["audio"]/"mono_16k.wav")
             else:
-                vf = crop_filter_for_reframing(src_w,src_h,width,height,"center",None,crop_x,crop_y,False)
+                vf = crop_filter_for_reframing(src_w,src_h,width,window,"center",None,crop_x,crop_y,False)
             vf += zoom
+            if framed:
+                vf += f",pad={width}:{height}:0:(oh-ih)/2:black"
+                options = {**options,"inset":True,"duration":dur}
         elif mode in ("impact","story","face","dynamic","duet"):
             pairs = [] if mode=="duet" else None
             tracked = face_positions(source_path, start, end, .45 if pairs is not None else .65,pairs)

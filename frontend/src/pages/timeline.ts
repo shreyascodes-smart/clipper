@@ -1,7 +1,7 @@
 export type Scene={a:number;b:number;gain:number;zoom:number;endZoom:number;keys:{t:number;z:number}[];ease:string}
 export type Media={file:string;name:string;kind:"image"|"video"|"audio";audio:boolean;length:number;a:number;b:number;skip:number;x:number;y:number;size:number;opacity:number;gain:number;mute:boolean;solo:boolean;hidden:boolean;fade:number}
 export type Layer={a:number;b:number;x:number;y:number;size:number;font:string;color:string;text:string;kind:"title"|"caption";animation:"none"|"fade"|"rise"}
-export type Edit={scenes:Scene[];layers:Layer[];framing:"fit"|"fill"|"inset";media:Media[];master:number;sourceGain:number;sourceMute:boolean;sourceSolo:boolean;fast:boolean}
+export type Edit={generated?:string;scenes:Scene[];layers:Layer[];framing:"fit"|"fill"|"inset";media:Media[];master:number;sourceGain:number;sourceMute:boolean;sourceSolo:boolean;fast:boolean}
 export function camera(s:Scene,t:number){
   const points=[{t:s.a,z:s.zoom},...s.keys,{t:s.b,z:s.endZoom}]
   const i=points.findIndex(p=>p.t>t)

@@ -8,7 +8,11 @@ Keep the internal `data/projects` workspace intact. Export files use hard links 
 
 ## Editing a timeline
 
-Open **Edit clip** for a clean source timeline. Automatic effects and speaker tracking remain in the automatic editor. Add media at the playhead using MP4, WebM, PNG, JPEG, WAV, MP3 or M4A. Each import gets its own lane, up to 16 imports and 512 MB each. Drag a block to move it, its edges to trim, or its picture to position it. Bring to front changes picture stacking below text. Imported tracks stay at their timeline times when scenes move and trim to the new end if you shorten the timeline. Removing a layer keeps its project file for undo and previous versions.
+Open **Edit clip** to work on the generated MP4 with its original framing, graphics, captions and audio. The timeline pins that version and saves cuts and new layers separately. **Generated captions & motion** can revise timed words and effects by rendering a new base copy. Do this before adding layers because timeline edits stay with their original base. **Open source draft** opens a separate clean edit with independent captions and any existing source draft.
+
+Choose **Cinema inset** in Typography & motion for a rounded portrait window with layered type and occasional words behind the speaker. Behind-speaker accents on other portrait looks also use the inset. Turn them off and select Podcast for the full-height cut.
+
+Add media at the playhead using MP4, WebM, PNG, JPEG, WAV, MP3 or M4A. Each import gets its own lane, up to 16 imports and 512 MB each. Drag a block to move it, its edges to trim, or its picture to position it. Bring to front changes picture stacking below text. Imported tracks stay at their timeline times when scenes move and trim to the new end if you shorten the timeline. Removing a layer keeps its project file for undo and previous versions.
 
 Select a scene and place the playhead inside it. Use **Camera** to add zoom keys, drag diamonds to retime them and choose easing for the scene. Save motion stores one reusable camera preset in this browser. Apply motion fits it to the new scene length.
 

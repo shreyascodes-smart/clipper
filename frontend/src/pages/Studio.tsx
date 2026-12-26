@@ -23,13 +23,13 @@ export default function Studio(){
   const [error,fail]=useState("")
   useEffect(()=>{
     let live=true
-    Promise.all([api.getClip(id!),request("/api/clips/"+id+"/studio")]).then(async([clip,data])=>{
+    Promise.all([api.getClip(id!),request("/api/clips/"+id+"/studio"+window.location.search)]).then(async([clip,data])=>{
       await Promise.allSettled(data.fonts.map((f:Font)=>register(clip.project_id,f)))
       if(live)set({clip,data})
     }).catch(e=>fail(String(e)))
     return ()=>{live=false}
   },[id])
-  return data?<Workspace key={id} {...data}/>:<div className="studio loading">{error||"Preparing clean source preview and audio waveform…"}<Link to="/">Back to projects</Link></div>
+  return data?<Workspace key={id} {...data}/>:<div className="studio loading">{error||"Preparing timeline preview and audio waveform…"}<Link to="/">Back to projects</Link></div>
 }
 
 function MediaPreview({m,time,playing,url,volume}:{m:Media;time:number;playing:boolean;url:string;volume:number}){
@@ -46,6 +46,61 @@ function MediaPreview({m,time,playing,url,volume}:{m:Media;time:number;playing:b
     else if(player.paused)void player.play().catch(()=>{})
   },[time,volume,playing,visible,m])
   return m.kind==="image"?<img draggable={false} src={url}/>:<video playsInline ref={ref} src={url} preload="auto"/>
+}
+
+type Spoken={word:string;start:number;end:number}
+function GeneratedControls({clip,onSeek}:{clip:Clip;onSeek:(t:number)=>void}){
+  const [words,setWords]=useState<Spoken[]>([])
+  const [status,statusText]=useState("")
+  const [busy,setBusy]=useState(false)
+  const [next,setNext]=useState("")
+  const [settings,update]=useState<any>(clip.settings||{})
+  useEffect(()=>{
+    let live=true
+    async function load(){
+      const root="/api/data/projects/"+clip.project_id+"/transcripts/"
+      const source=settings.edited_words??(await request(root+"words_edited.json").catch(()=>request(root+"words.json"))).words
+      if(live)setWords(source.filter((w:Spoken)=>w.end>clip.start_time&&w.start<clip.end_time))
+    }
+    load().catch(()=>statusText("Transcript unavailable"))
+    return ()=>{live=false}
+  },[clip.id])
+  useEffect(()=>{
+    if(!next)return
+    const timer=setInterval(async()=>{
+      try{
+        const c=await api.getClip(next)
+        if(c.status==="rendered"||c.status==="failed"||c.status==="cancelled"){
+          clearInterval(timer);setBusy(false)
+          statusText(c.status==="rendered"?"Ready":c.error||c.status)
+        }
+      }catch{clearInterval(timer);setBusy(false);statusText("Check the project for your version.")}
+    },2500)
+    return ()=>clearInterval(timer)
+  },[next])
+  async function revise(){
+    setBusy(true);statusText("Rendering…")
+    try{
+      const result=await api.createClip({project_id:clip.project_id,candidate_id:clip.candidate_id,
+        start_time:clip.start_time,end_time:clip.end_time,width:clip.width,height:clip.height,fps:clip.fps,
+        settings:{...settings,edited_words:words}})
+      setNext(result.clip_id)
+    }catch(e){setBusy(false);statusText(String(e))}
+  }
+  return <details className="generated-tools" open>
+    <summary>Generated captions &amp; motion</summary>
+    <p>Revise the base video before adding layers. A new copy keeps the current draft intact.</p>
+    <label>Camera<select value={settings.zoom||"off"} onChange={e=>update({...settings,zoom:e.target.value})}>
+      {["off","soft","punch","glide","drift"].map(k=><option key={k}>{k}</option>)}</select></label>
+    <label>Behind speaker<select value={settings.depth||"off"} onChange={e=>update({...settings,depth:e.target.value})}>
+      {["off","serif","outline","bold"].map(k=><option key={k}>{k}</option>)}</select></label>
+    <label><input type="checkbox" checked={settings.burn_captions!==false} onChange={e=>update({...settings,burn_captions:e.target.checked})}/> Render captions</label>
+    <div className="spoken">{words.map((w,i)=><input key={i} aria-label={"Word "+(i+1)} value={w.word.trimStart()}
+      style={{width:Math.max(4,w.word.length+2)+"ch"}} onFocus={()=>onSeek(w.start-clip.start_time)}
+      onChange={e=>setWords(words.map((a,n)=>n===i?{...a,word:e.target.value}:a))}/>)}</div>
+    <button disabled={busy||!words.length} onClick={revise}>Render revised base</button>
+    {status==="Ready"?<a href={"/clips/"+next+"/editor"}>Open revised timeline ↗</a>:<small>{status}</small>}
+  </details>
 }
 
 function Workspace({clip,data}:{clip:Clip;data:Data}){
@@ -255,7 +310,9 @@ function Workspace({clip,data}:{clip:Clip;data:Data}){
   const labels=["VIDEO","AUDIO","CAPTIONS","TITLES",...d.media.map((m,i)=>(m.kind==="audio"?"A":"V")+(i+2))]
   return <div className="studio">
     <header><Link to={"/projects/"+clip.project_id+"/analysis"} onClick={()=>void save(d)}><ArrowLeft size={17}/> Project</Link>
-      <strong>Timeline</strong><small>{status}</small><span className="fill"/>
+      <strong>Timeline</strong>
+      {!clip.settings?.studio&&<><a href={"/clips/"+clip.id+"/editor"+(d.generated?"?raw=true":"")} onClick={()=>void save(d)}>{d.generated?"Open source draft":"Open generated cut"}</a>
+      <Link to={"/clips/"+clip.id+"/editor/automatic"} onClick={()=>void save(d)}>Edit generated captions &amp; effects</Link></>}<small>{status}</small><span className="fill"/>
       <button title="Undo · Ctrl Z" onClick={()=>history(true)}><Undo2/></button>
       <button title="Redo · Ctrl Y" onClick={()=>history(false)}><Redo2/></button>
       <button onClick={()=>void save(d)}>Save</button>
@@ -266,12 +323,16 @@ function Workspace({clip,data}:{clip:Clip;data:Data}){
     {message&&<div role="status" className="notice">{message} {version&&!busy&&<a href={"/api/data/projects/"+clip.project_id+"/clips/"+version+".mp4"} target="_blank" rel="noreferrer">Open MP4 ↗</a>}<button onClick={()=>notify("")}>×</button></div>}
     <div className="workgrid">
       <aside className="script">
-        <div className="row"><strong>Transcript</strong><span className="fill"/><button onClick={()=>add("caption")} title="New caption"><Plus/></button></div>
+        {d.generated&&!clip.settings?.studio&&<GeneratedControls clip={clip} onSeek={t=>{
+          const i=scenes.findIndex(x=>x.a<=t&&x.b>t)
+          if(i>=0){play(false);seek(offset(scenes,i)+t-scenes[i].a)}
+        }}/>}
+        <div className="row"><strong>{d.generated?"Extra captions":"Transcript"}</strong><span className="fill"/><button onClick={()=>add("caption")} title="New caption"><Plus/></button></div>
         {d.layers.map((l,i)=>({l,i})).filter(({l})=>l.kind==="caption").sort((a,b)=>a.l.a-b.l.a).map(({l,i})=>
           <button key={i} className={"phrase "+(i===index?"chosen":l.a<=time&&time<l.b?"active":"")} onClick={()=>{play(false);clearMedia();select(i);seek((l.a+l.b)/2)}}>
             <small>{clock(l.a).slice(0,5)}</small>{l.text||"Empty caption"}
           </button>)}
-        <p>Choose a phrase to edit it. Drag its edges on the timeline to change its timing.</p>
+        <p>{d.generated?"Original captions and graphics are part of the generated video. Use Edit generated captions & effects to change them. Added text is independent.":"Choose a phrase to edit it. Drag its edges on the timeline to change its timing."}</p>
         {!clip.settings?.studio&&<Link to={"/clips/"+clip.id+"/editor/automatic"}>Automatic effects &amp; narration ↗</Link>}
       </aside>
       <main>
@@ -359,8 +420,8 @@ function Workspace({clip,data}:{clip:Clip;data:Data}){
           <button className="wide" onClick={()=>arrange(2)}><Copy/> Duplicate scene</button>
           <button className="wide" disabled={!scenes[scene+1]||Math.abs(scenes[scene+1].a-shot.b)>.001} title="Join adjacent source ranges using this scene’s volume" onClick={join}>Merge with next</button>
           <p>Drag diamonds to retime zoom keys. Drag either end of a video block to trim.</p></>}
-        </>}<hr/><small>Source edit · layered mix</small>
-        <p>Automatic effects are separate. This export uses the picture, sound and layers in this timeline.</p>
+        </>}<hr/><small>{d.generated?"Generated cut":"Source edit"} · layered mix</small>
+        <p>{d.generated?"Cuts, zoom and audio apply to the rendered picture. Source drafts are saved separately.":"This export uses the picture, sound and layers in this timeline."}</p>
         <button onClick={()=>{commit(data.original);select(-1);seek(0,data.original)}}>Reset timeline</button>
       </aside>
     </div>

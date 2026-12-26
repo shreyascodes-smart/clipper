@@ -67,6 +67,7 @@ class Media(BaseModel):
 
 
 class Edit(BaseModel):
+    generated: str = Field(default="",pattern=r"^([a-f0-9]{32})?$")
     media: list[Media] = Field(default_factory=list,max_length=16)
     master: float = Field(default=1,ge=0,le=1)
     sourceGain: float = Field(default=1,ge=0,le=1)
@@ -120,12 +121,30 @@ def initial(clip,base):
                 layers=layers,framing="inset" if inset else "fill")
 
 
-def preview(clip,source):
+def generated_base(clip,dirs):
+    """Pin the render so future re-renders cannot change timeline drafts."""
+    source=Path(clip.output_path or "")
+    if not source.is_file():
+        return None
+    key=hashlib.sha256(f"{clip.id}:{source.stat().st_mtime_ns}:{source.stat().st_size}".encode()).hexdigest()[:32]
+    path=dirs["previews"]/f"base-{key}.mp4"
+    if not path.exists():
+        from .exports import link
+        try:
+            link(source,path)
+        except FileExistsError:
+            pass
+    return Edit(generated=key,scenes=[dict(a=0,b=clip.duration,gain=1,zoom=1,endZoom=1)],layers=[])
+
+
+def preview(clip,source,generated=""):
     dirs = ensure_project_dirs(clip.project_id)
     start,dur = clip.start_time,clip.end_time-clip.start_time
     token = hashlib.sha256(f"{source.stat().st_mtime_ns}:{start}:{dur}".encode()).hexdigest()[:20]
     path = dirs["previews"]/f"studio-{token}.mp4"
-    if not path.exists():
+    if generated:
+        path=dirs["previews"]/f"base-{generated}.mp4"
+    elif not path.exists():
         dest = dirs["tmp"]/f"{uuid.uuid4().hex}.mp4"
         try:
             subprocess.run([settings.FFMPEG_BIN,"-v","error","-ss",str(start),"-i",str(source),
@@ -229,6 +248,9 @@ def composite(edit,dirs,inputs,filters,w,h):
 
 def render(edit,project_id,clip_id,source,start,end,w,h,fps,report,cancelled):
     dirs = ensure_project_dirs(project_id)
+    if edit.generated:
+        source=dirs["previews"]/f"base-{edit.generated}.mp4"
+        start,end=0,end-start
     if any(s.b>end-start+.05 for s in edit.scenes):
         raise ValueError("Scene exceeds source bounds")
     with tempfile.TemporaryDirectory(dir=dirs["tmp"]) as temp:

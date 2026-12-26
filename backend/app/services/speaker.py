@@ -54,7 +54,7 @@ def observe(frame, detector, cascade):
     return sorted(faces,key=lambda f:f[0])
 
 
-def frame_shot(rows, words, turns=()):
+def frame_shot(rows, words, turns=(), previous=None):
     pairs = [(t,f) for t,f in rows if len(f)==2]
     if len(pairs)<max(3,len(rows)*.45):
         centers = [max(f,key=lambda item:item[1])[0] for _,f in rows if f]
@@ -94,7 +94,16 @@ def frame_shot(rows, words, turns=()):
                     cuts.append((a,center))
             return cuts
         if len(turns)==1:
-            return [(begin,centers[int(activity(spans[0][0],spans[0][1])>0)])]
+            side=int(activity(spans[0][0],spans[0][1])>0)
+            if previous is not None:
+                # Same voice over a cut from a close-up to a shared angle.
+                # Match the registered face patches rather than listener motion.
+                def similarity(patch):
+                    return float(cv2.matchTemplate(patch,previous,cv2.TM_CCOEFF_NORMED)[0,0])
+                scores=[np.median([similarity(f[i][2]) for _,f in pairs[:12]]) for i in (0,1)]
+                if max(scores)>.32 and abs(scores[0]-scores[1])>.035:
+                    side=int(np.argmax(scores))
+            return [(begin,centers[side])]
     handoffs = [b["start"] for a,b in zip(words,words[1:])
                 if a["word"].strip().endswith(("?","？")) and begin+.7<b["start"]<end-.4]
     first_end = min(handoffs or [begin+1.7])
@@ -130,14 +139,17 @@ def speaker_filter(path,start,duration,segments,sw,sh,width,height,audio_path=No
     cascade = None if detector else cv2.CascadeClassifier(cv2.data.haarcascades+"haarcascade_frontalface_default.xml")
     cap = cv2.VideoCapture(str(path))
     rows,cuts = [],[]
-    turns = None
+    turns = previous = None
     def finish_shot():
-        nonlocal turns
+        nonlocal turns,previous
         if turns is None and sum(len(f)==2 for _,f in rows)>=max(3,len(rows)*.45):
             from .dialogue import detect_turns
             turns = detect_turns(audio_path,start,words)
-        cuts.extend(frame_shot(rows,words,turns or ()))
+        cuts.extend(frame_shot(rows,words,turns or (),previous))
+        singles=[f[0][2] for _,f in rows if len(f)==1]
+        previous=np.median(singles[-8:],axis=0).astype("uint8") if len(singles)>=3 and len(singles)>.7*len(rows) else None
     last = None
+    motion=0.
     try:
         rate = cap.get(cv2.CAP_PROP_FPS) or 30
         cap.set(cv2.CAP_PROP_POS_MSEC,start*1000)
@@ -146,13 +158,23 @@ def speaker_filter(path,start,duration,segments,sw,sh,width,height,audio_path=No
             if not ok:
                 break
             thumb = cv2.resize(frame,(48,27),interpolation=cv2.INTER_AREA)
-            if rows and cv2.absdiff(thumb,last).mean()>24:
-                finish_shot()
-                rows = []
+            if rows:
+                # Black studio sets change only over face-sized regions at cuts.
+                delta=cv2.absdiff(thumb,last).mean(axis=2)
+                tiles=delta.reshape(9,3,12,4).mean(axis=(1,3)).ravel()
+                peak=np.partition(tiles,-6)[-6:].mean()
+                if delta.mean()>24 or (peak>max(32,motion*2.6) and delta.mean()>3):
+                    finish_shot()
+                    rows=[]
+                motion=.75*motion+.25*min(peak,32)
             last = thumb
             t = i/rate
             if not rows or t-rows[-1][0]>=.14:
-                rows.append((t,observe(cv2.resize(frame,size),detector,cascade)))
+                faces=observe(cv2.resize(frame,size),detector,cascade)
+                if rows and len(faces)==len(rows[-1][1])==1 and abs(faces[0][0]-rows[-1][1][0][0])>.18:
+                    finish_shot()
+                    rows=[]
+                rows.append((t,faces))
     finally:
         cap.release()
     if rows:

@@ -195,7 +195,9 @@ def compose(segments, start, options, stamp):
         featured = begin>=0 and words[begin][0]<=a<words[begin+len(quote)-1][1]
         tokens = [w[2].strip(" ,.") or w[2] for w in g]
         phrase = " ".join(tokens)
-        if b-a<.42 or (not featured and idx%3==1 and not re.search(r"\d",phrase)):
+        if (b-a<.42 or (options.get("inset") and not featured and
+                (b-a<.78 or not any(len(w)>4 and w.lower() not in {"there","their","which","about","would","could","think","really","going","those","because","these"} for w in tokens)))
+                or (not featured and idx%3==1 and not re.search(r"\d",phrase))):
             line(a,b,phrase.upper(),1100,"Arial Black",66,r"\b1",2)
             continue
         def weight(k):

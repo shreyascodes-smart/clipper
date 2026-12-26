@@ -80,3 +80,11 @@
 .studio header select{background:#23252e;color:white}
 .studio header{overflow-x:auto}
 .studio .lanes{max-height:340px;overflow-y:auto}
+
+.studio .generated-tools{flex-shrink:0}
+.generated-tools summary{cursor:pointer;font-weight:600}
+.generated-tools label{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:8px 0}
+.generated-tools select{background:#252534;color:white;font-size:12px;padding:4px;min-height:28px}
+.generated-tools .spoken{max-height:160px;overflow:auto;margin:10px 0}
+.generated-tools .spoken input{background:#252534;color:#dedce9;border-radius:4px;font:13px monospace;padding:4px;margin:2px;max-width:95%}
+.generated-tools .spoken input:focus{outline:1px solid #a985ff}

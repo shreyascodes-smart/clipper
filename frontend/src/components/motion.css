@@ -27,3 +27,8 @@
 .looks select {font-size:13px;max-width:100%}
 .looks input[type=range] {padding:0;min-width:0}
 .looks button:focus-visible {outline:2px solid hsl(var(--foreground));outline-offset:3px}
+
+.look-stage.cinema-window{background:#000}
+.cinema-window .look-shot{inset:28% 4%;width:92%;height:44%;border-radius:7%;overflow:hidden}
+.cinema-window .look-shot svg{object-fit:cover;transform:scale(1.95)}
+.cinema-window .look-depth{font-family:Georgia,serif;top:31%}

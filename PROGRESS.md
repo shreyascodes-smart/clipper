@@ -1,5 +1,9 @@
 # Foundation progress
 
+## Generated timeline and dark podcast shots
+
+Generated clips open on a pinned version of their actual export. Clean edits remain available separately. Timeline overlays are editable, while caption and motion revisions create a new base. Verified identical file hashes for an existing clip and the timeline base. Added local tile-change detection and continuity between close-ups and shared angles on black sets. The Cinema inset look uses rounded framing and layered captions. Reviewed sampled source and output frames, including the 14.26 second switch to a two-person angle. Speaker identification remains approximate, especially with a single off-camera voice or listener-only shots.
+
 ## Export organization
 
 Added persistent project folders, versioned MP4 and SRT filenames, project ZIP names and readable filenames in Analysis and Export Center. Verified the frontend build, collision test, isolated smoke export and an existing playback URL with a descriptive Content-Disposition header. The existing local library produced 41 named MP4s across four folders with zero duplicate filenames.

@@ -26,6 +26,7 @@ LOOKS = {
     "portrait": look("Portrait", "bodoni", "rise", "soft", "#FFF0CF", "lower"),
     "drive": look("Drive", "heavy", "snap", "punch", "#FFFFFF"),
     "pulse": look("Pulse", "grotesk", "track", "off", "#A4F7D5"),
+    "inset": look("Cinema inset","bodoni","editorial","off","#FFF0CF","preset"),
     "journal": look("Journal", "italic", "frame", "drift", "#FFD5B0", "lower"),
 }
 
@@ -50,6 +51,7 @@ def select_look(pool,text,duration,explanation=""):
         "pulse": 2+4*(rate>3.15)+2*bool(re.search(r"\d",text)),
         "journal": 2+3*(duration>37)+2*personal-2*(rate>3),
     }
+    scores["inset"]=2+3*personal
     return max(pool or LOOKS,key=scores.get)
 
 
@@ -60,6 +62,8 @@ def resolve(options,text,duration,explanation=""):
     key = select_look(shortlist(options["looks"]),text,duration,explanation)
     preset = LOOKS[key]
     result = {**options,"look_name":preset["name"],"looks":key,"tint":preset["tint"]}
+    if result.get("depth","match")=="match":
+        result["depth"]="serif" if key=="inset" else "off"
     for field in ("typeface","graphic","zoom","layout"):
         if options.get(field,"match")=="match":
             result[field] = preset[field]
