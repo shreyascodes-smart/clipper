@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Upload, Film, Sparkles, HardDrive, Activity, Layers } from "lucide-react";
 import { api } from "../lib/api";
 import { PageHeader } from "../App";
+import WorkspaceHome from "./WorkspaceHome";
 import { Card, CardHeader, CardTitle, CardBody, Badge, Progress, Empty, Meter } from "../components/ui";
 
 function timeAgo(iso: string) {
@@ -13,7 +14,8 @@ function timeAgo(iso: string) {
   return `${Math.floor(d / 86400)}d ago`;
 }
 
-export default function DashboardPage() {
+export default function DashboardPage({glass}:{glass:boolean}) {
+  const [failed,setFailed]=useState(false);
   const [projects, setProjects] = useState<any[]>([]);
   const [clips, setClips] = useState<any[]>([]);
   const [sys, setSys] = useState<any>(null);
@@ -25,8 +27,8 @@ export default function DashboardPage() {
       try {
         const [p, c, s, pr] = await Promise.all([api.listProjects(), api.listClips(), api.systemStatus(), api.providers()]);
         if (!alive) return;
-        setProjects(p); setClips(c); setSys(s); setProviders(pr);
-      } catch { /* ignore */ }
+        setProjects(p); setClips(c); setSys(s); setProviders(pr); setFailed(false);
+      } catch { if(alive)setFailed(true) }
     };
     load();
     const t = setInterval(load, 6000);
@@ -36,6 +38,7 @@ export default function DashboardPage() {
   const activeJobs = (sys?.recent_jobs || []).filter((j: any) => !["COMPLETED", "FAILED", "CANCELLED"].includes(j.status));
   const rendered = clips.filter((c) => c.status === "rendered");
   const gpu = sys?.gpu?.[0];
+  if(glass) return <WorkspaceHome {...{projects,clips,sys,providers,failed}}/>
   const statusTone = (s: string) => (s === "analyzed" || s === "rendered" ? "success" : s === "failed" ? "danger" : s === "ingested" ? "accent" : "neutral") as any;
 
   return (

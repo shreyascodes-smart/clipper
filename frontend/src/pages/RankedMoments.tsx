@@ -123,7 +123,7 @@ export default function RankedMomentsPage() {
               <Button size="sm" variant="outline" onClick={() => api.updateCandidate(id!, c.id, { start_time: Math.max(0, c.start_time - 2), end_time: c.end_time + 2 })}>
                 <Clock className="w-3 h-3" /> ±2s
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => openPreview(c)}>
+              <Button aria-label={"Preview moment "+c.rank} size="sm" variant="ghost" onClick={() => openPreview(c)}>
                 <Play className="w-3 h-3" />
               </Button>
             </div>
@@ -150,7 +150,7 @@ export default function RankedMomentsPage() {
                 <span className="text-sm text-white">{preview.candidate.title}</span>
                 <span className="text-xs text-muted-foreground">{preview.candidate.start_time.toFixed(1)}s → {preview.candidate.end_time.toFixed(1)}s</span>
               </div>
-              <Button size="sm" variant="outline" onClick={closePreview}>
+              <Button aria-label="Close preview" size="sm" variant="outline" onClick={closePreview}>
                 <X className="w-4 h-4" />
               </Button>
             </div>

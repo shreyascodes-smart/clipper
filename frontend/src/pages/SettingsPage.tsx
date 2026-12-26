@@ -10,8 +10,8 @@ export default function SettingsPageCmp() {
       <h2 className="text-xl font-semibold">Settings</h2>
       <div className="panel p-6 space-y-4">
         <div>
-          <label className="text-sm block mb-1">Whisper model</label>
-          <select
+          <label htmlFor="model-choice" className="text-sm block mb-1">Whisper model</label>
+          <select id="model-choice"
             value={whisperModel}
             onChange={(e) => setWhisperModel(e.target.value)}
             className="border border-input rounded px-2 py-1 bg-background w-40"

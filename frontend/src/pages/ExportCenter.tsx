@@ -114,8 +114,8 @@ export default function ExportCenterPage() {
       <h2 className="text-xl font-semibold">Export Center</h2>
       <div className="panel p-4">
         <div className="flex items-center gap-3">
-          <label className="text-sm font-medium">Project</label>
-          <select
+          <label htmlFor="export-project" className="text-sm font-medium">Project</label>
+          <select id="export-project"
             className="border border-input rounded bg-background px-3 py-2 w-72 focus:outline-none focus:ring-1 focus:ring-primary"
             value={projectId}
             onChange={(e) => setProjectId(e.target.value)}
@@ -155,13 +155,14 @@ export default function ExportCenterPage() {
             </div>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="export-table w-full text-left border-collapse">
               <thead>
                 <tr className="border-b text-xs text-muted-foreground">
                   <th className="pb-2 pr-2">
                     <input
                       type="checkbox"
                       checked={clips.length > 0 && selectedIds.size === clips.length}
+                      aria-label="Select all clips"
                       onChange={toggleAll}
                       className="w-3 h-3 rounded border-input"
                     />
@@ -189,6 +190,7 @@ export default function ExportCenterPage() {
                         <input
                           type="checkbox"
                           checked={sel}
+                          aria-label={"Select clip at "+c.start_time+" seconds"}
                           onChange={() => toggle(c.id)}
                           className="w-3 h-3 rounded border-input"
                         />
@@ -198,6 +200,7 @@ export default function ExportCenterPage() {
                       <td className="py-2">
                         <select
                           value={preset.label}
+                          aria-label={"Render preset at "+c.start_time+" seconds"}
                           onChange={(e) => {
                             const p = PRESETS.find((x) => x.label === e.target.value);
                             if (p) setClipPresets((prev) => ({ ...prev, [c.id]: p }));
@@ -209,7 +212,7 @@ export default function ExportCenterPage() {
                           ))}
                         </select>
                       </td>
-                      <td className="py-2 text-sm">{c.width}�{c.height}</td>
+                      <td className="py-2 text-sm">{c.width}×{c.height}</td>
                       <td className="py-2 text-sm">{c.fps}</td>
                       <td className="py-2 text-xs">
                         {status === "rendered" ? (
@@ -232,11 +235,11 @@ export default function ExportCenterPage() {
                             <Download className="w-3 h-3" /> Download
                           </a>
                         ) : status === "failed" ? (
-                          <Button size="sm" variant="destructive" onClick={() => api.rerenderClip(c.id)}>
+                          <Button aria-label="Retry render" size="sm" variant="destructive" onClick={() => api.rerenderClip(c.id)}>
                             <RefreshCw className="w-3 h-3" />
                           </Button>
                         ) : (
-                          <span className="text-muted-foreground flex items-center gap-1 text-sm"><Clock className="w-3 h-3" /> �</span>
+                          <span className="text-muted-foreground flex items-center gap-1 text-sm"><Clock className="w-3 h-3" /> Pending</span>
                         )}
                       </td>
                     </tr>

@@ -62,7 +62,7 @@ export default function AnalysisPage() {
   const sourceName = project?.source_url ? project.source_url : "Uploaded file";
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="analysis-page space-y-6 p-6">
       <div className="flex items-center gap-2">
         <Play className="w-5 h-5 text-primary" />
         <h2 className="text-xl font-semibold">Analysis {project.name}</h2>
@@ -99,7 +99,7 @@ export default function AnalysisPage() {
 
       <div className="panel p-4">
         <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3 flex items-center gap-2">Pipeline</div>
-        <div className="flex flex-wrap items-center gap-5">
+        <div className="pipeline flex flex-wrap items-center gap-5">
           {STEPS.map((s, idx) => {
             // activeStep reflects the current ANALYZE job status; fall back to INGEST status if
             // analysis hasn't started yet. Nothing is "done" until it has actually run.
@@ -111,7 +111,7 @@ export default function AnalysisPage() {
             const cls = done ? base + " bg-primary text-primary-foreground border-primary" : base + " bg-card border-border";
             return (
               <div key={s} className="flex flex-col items-center gap-1 relative">
-                <div className={cls}>{s.charAt(0)}</div>
+                <div className={cls}><span className="classic-step">{s.charAt(0)}</span><span className="glass-step">{idx+1}</span></div>
                 {s !== STEPS[STEPS.length - 1] && <div className="absolute -top-3 left-1/2 w-px bg-border -translate-x-1/2" />}
                 <span className="text-xs text-muted-foreground">{s}</span>
               </div>
@@ -191,7 +191,7 @@ export default function AnalysisPage() {
             {filename&&<p className="break-words text-sm text-muted-foreground" title={c.output_path}>{filename}</p>}
             {c.status==="rendered" && <><video className="w-full max-h-96" controls preload="metadata" src={src}/><a download href={src}>Download MP4</a> <a download href={`/api/data/projects/${id}/clips/${c.id}.srt`}>Subtitles</a></>}
             {c.status==="failed" && c.error && <p>{c.error} <Button onClick={()=>api.rerenderClip(c.id)}>Retry</Button></p>}
-            <a className="block underline" href={`/clips/${c.id}/editor`}>Edit clip</a>
+            <a className="block underline" href={`/clips/${c.id}/editor`}>{c.status==="rendered"?"Edit clip":"Edit source draft"}</a>
           </article>
         })}
       </div>

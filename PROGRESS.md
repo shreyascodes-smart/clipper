@@ -1,5 +1,13 @@
 # Foundation progress
 
+## Phase 3.6 · Reversible workspace redesign
+
+The glass workspace adds recent clip previews, a responsive shell, grouped project settings, theme-aware controls and a Classic UI switch. The pre-design tag is `before-ui-3.6`. There are no changes to processing, rendering or database code.
+
+Verified a production build and Chrome checks for both themes, phone-width pages, project search, form preservation when switching designs, opening Studio without a draft write, moment selection and preview, and selecting exports. Live library checks blocked mutations. The installed API process predates layer separation, so it must be restarted to use that feature. A full cross-browser and assistive-technology review remains open.
+
+An isolated Chrome run against the production bundle and current backend uploaded the short speech fixture, generated a 720p clip, opened separate layers, saved changed text, reloaded the draft and exported a copy. The download returned an MP4 file header. This check used a disposable database and media directory.
+
 ## Before Phase 4 · Moment selection and editable generated tracks
 
 Automatic ranking now scores opening context and closing insight, demotes a pause before a reversal and penalizes continuing after an earlier payoff. Reviewed candidate text from the first 3,200 words of a real interview. Added filters for dependent openings seen during review. Human review of newly rendered reference comparisons remains open.

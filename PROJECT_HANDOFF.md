@@ -4,6 +4,12 @@ This document is the “sit beside the next developer” guide for this project.
 
 ## 1. What this project is
 
+### Phase 3.6 · Interface preview
+
+The design lives on `ui/glass-workspace`. The top bar switches between Glass UI and Classic UI without remounting the project form. The preference uses `clipper.ui` in the current browser and is independent of `clipper.theme`. Classic keeps the switch, accessibility fixes and Studio safeguards. To recover the exact pre-design code with a clean working tree, run `git switch -c restored-ui before-ui-3.6` from the project root. The tag points to `7cd1cad`. Restart the app after switching versions. Git changes code only. The project database and media remain local.
+
+Start with `frontend/src/App.tsx`, `workspace.css`, and `pages/WorkspaceHome.tsx`. The dashboard reuses the existing project, clip, provider and system polling. Its previews seek into up to three existing exports. No generated thumbnail files or external fonts are required. Studio retains a dark monitor in both themes. Layered edits require the backend with the `layers` parameter on the Studio route.
+
 ### Before Phase 4
 
 Use a new analysis or recut to apply the hook and closing-thought rules in `backend/app/services/segmentation.py`. They run alongside semantic scoring in `moments.py`. They cannot repair transcription errors or guarantee a satisfying answer.

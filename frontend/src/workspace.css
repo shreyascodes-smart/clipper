@@ -1,0 +1,222 @@
+/* Phase 3.6. Keep every override inside the opt-in workspace. */
+:root[data-ui=glass] {
+  --background: 230 29% 7%;
+  --surface: 230 24% 12%;
+  --surface-2: 231 22% 16%;
+  --surface-3: 231 19% 21%;
+  --border: 232 18% 23%;
+  --input: 233 16% 32%;
+  --border-strong: 234 17% 36%;
+  --muted-foreground: 230 17% 72%;
+  --foreground: 230 30% 96%;
+  --primary: 254 96% 78%;
+  --success: 164 67% 64%;
+  --action: #7147dd;
+  --edge: #c6cbff20;
+  --glint: #ffffff0a;
+  --shadow: 0 12px 28px #03071321;
+  --radius: 18px;
+  --font-sans: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+}
+:root[data-ui=glass][data-theme=light] {
+  --background: 228 43% 96%;
+  --surface: 0 0% 100%;
+  --surface-2: 230 45% 98%;
+  --surface-3: 230 30% 91%;
+  --border: 228 25% 86%;
+  --border-strong: 228 21% 66%;
+  --input: 229 21% 73%;
+  --muted-foreground: 228 17% 37%;
+  --foreground: 232 38% 15%;
+  --primary: 256 65% 44%;
+  --success: 165 88% 23%;
+  --edge: #44547b26;
+  --glint: #fff9;
+  --shadow: 0 10px 28px #3042640a;
+}
+[data-ui=glass] :focus-visible {outline: 3px solid hsl(var(--primary));outline-offset: 3px}
+[data-ui=glass] .workspace {
+  height:100dvh;
+  background: radial-gradient(ellipse at 20% -15%,#8961ed28,transparent 56%),
+    radial-gradient(ellipse at 99% 33%,#41979d15,transparent 48%),hsl(var(--background));
+}
+[data-ui=glass] .workspace>nav, [data-ui=glass] .workspace header {
+  background:hsl(var(--surface)/.57);backdrop-filter:blur(16px);border-color:var(--edge)
+}
+[data-ui=glass] .workspace>nav {width:226px}
+[data-ui=glass] .workspace>nav>div:first-child, [data-ui=glass] .workspace header {height:70px;padding-inline:22px}
+[data-ui=glass] .workspace>nav>div:first-child>div {
+  width:33px;height:33px;border-radius:11px;background:linear-gradient(145deg,#9664ff,#5b32ca);box-shadow:inset 0 1px 1px #ffffff66,0 4px 18px #794ddb33
+}
+[data-ui=glass] .workspace>nav>div:first-child>span:first-of-type {font-size:19px;letter-spacing:-.6px}
+[data-ui=glass] .workspace>nav .badge-neutral {display:none}
+[data-ui=glass] .workspace>nav>div:nth-child(2) {padding:20px 13px}
+[data-ui=glass] .nav-item {padding:12px 13px;font-size:14px;border-radius:11px;margin-top:4px}
+[data-ui=glass] .nav-item.active {color:hsl(var(--primary));background:hsl(var(--primary)/.13);box-shadow:inset 0 0 0 1px hsl(var(--primary)/.17)}
+[data-ui=glass] .workspace header input {padding-left:36px;background:hsl(var(--surface-2)/.72);border-color:var(--edge);border-radius:12px}
+[data-ui=glass] .workspace header>div:first-child {min-width:0}
+[data-ui=glass] .canvas {scroll-padding:24px}
+[data-ui=glass] .canvas>div {max-width:1420px;padding:32px clamp(20px,3vw,52px) 56px;margin-inline:auto;font-size:14px;overflow-wrap:anywhere}
+[data-ui=glass] .canvas>.create-page {max-width:1030px}
+[data-ui=glass] .workspace :is(.panel,.surface) {
+  background:linear-gradient(145deg,var(--glint),transparent 52%),hsl(var(--surface)/.82);
+  border:1px solid var(--edge);border-radius:var(--radius);box-shadow:inset 0 1px var(--glint),var(--shadow)
+}
+[data-ui=glass] .workspace :is(.btn,.btn-primary,.btn-outline,.btn-ghost,.btn-danger,button.bg-primary) {
+  font-weight:600;border-radius:10px;text-decoration:none;transition:background-color .16s,border-color .16s,box-shadow .16s
+}
+[data-ui=glass] .workspace :is(.btn-primary,button.bg-primary) {
+  color:white;background:var(--action);box-shadow:inset 0 1px 1px #ffffff52,0 5px 16px #5730b730;min-height:40px
+}
+[data-ui=glass] .workspace :is(.btn-primary,button.bg-primary):enabled:hover,
+[data-ui=glass] .workspace a.btn-primary:hover {background:#5e33c5}
+[data-ui=glass] .workspace button:disabled {opacity:.53;cursor:default}
+[data-ui=glass] .workspace :is(.input,select,textarea,input[name=focus]) {
+  max-width:100%;min-width:0;min-height:40px;color:hsl(var(--foreground));background-color:hsl(var(--surface-2));
+  border:1px solid hsl(var(--input));border-radius:10px;font-size:14px
+}
+[data-ui=glass] .workspace input[name=focus] {padding:10px 12px}
+[data-ui=glass] .workspace input::placeholder {color:hsl(var(--muted-foreground))}
+[data-ui=glass] .canvas :is(h1,h2.text-xl) {font-size:clamp(24px,2.2vw,32px);letter-spacing:-.035em;font-weight:650;line-height:1.25}
+[data-ui=glass] .canvas :is(.text-muted-foreground,.subtle,.stat-label) {color:hsl(var(--muted-foreground))}
+[data-ui=glass] .workspace .stat-label {text-transform:none;letter-spacing:0;font-size:12px}
+[data-ui=glass] .canvas .panel:has(table) {overflow:auto}
+[data-ui=glass] .canvas table {min-width:700px}
+[data-ui=glass] .canvas :is(td,th) {padding:14px 12px;vertical-align:middle}
+[data-ui=glass] .canvas td {max-width:300px}
+[data-ui=glass] .canvas tr:hover td {background:hsl(var(--primary)/.05)}
+[data-ui=glass] .canvas th {font-weight:600}
+[data-ui=glass] .canvas td a {text-decoration:none;font-size:13px;font-weight:600}
+[data-ui=glass] .canvas td a:hover {text-decoration:underline}
+[data-ui=glass] .canvas .grid>* {min-width:0}
+[data-ui=glass] .canvas article video {border-radius:12px;background:black}
+[data-ui=glass] .create-page form.panel {padding:clamp(16px,2.5vw,34px)}
+[data-ui=glass] .create-page form.panel>input {margin-top:8px}
+[data-ui=glass] .create-page form.panel>p:first-of-type {padding:15px;border:1px dashed hsl(var(--primary)/.5);background:hsl(var(--primary)/.05);border-radius:12px;text-align:center;color:hsl(var(--primary))}
+[data-ui=glass] .create-page form.panel>.grid {border-top:1px solid var(--edge);padding-top:22px;gap:20px}
+[data-ui=glass] .create-page small {display:block;font-size:12px;margin-top:7px;line-height:1.5}
+[data-ui=glass] .create-page input[type=checkbox] {width:16px;height:16px;vertical-align:middle;margin-right:5px}
+[data-ui=glass] .workspace :is(summary,button:not(:disabled)) {cursor:pointer}
+[data-ui=glass] .workspace button:focus-visible {outline:3px solid hsl(var(--primary));outline-offset:3px}
+[data-ui=glass] .studio {--line:#363749;--muted:#b4b6cc}
+[data-ui=glass] .studio header {background:linear-gradient(115deg,#262238,#181c29);height:auto;min-height:58px;flex-wrap:wrap}
+[data-ui=glass] .studio :is(button,select,.upload) {border-radius:9px}
+[data-ui=glass] .studio .primary {background:var(--action)}
+[data-ui=glass] .studio .primary:hover {background:#5e33c5}
+[data-ui=glass] .studio .bar {background:#1b1d2a;flex-wrap:wrap}
+[data-ui=glass] .studio select option {color:#fafaff;background:#222432}
+
+.home {display:grid;gap:26px;grid-template-columns:minmax(0,1fr)}
+.home :is(.home-title,.section-title,.reading,.reel-info,.project-row) {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.home .home-title a {padding:0 18px;font-size:14px}
+.home .section-title h2,.home .box h2 {font-weight:620;letter-spacing:-.025em;font-size:18px}
+.home .section-title a {display:inline-flex;align-items:center;gap:4px;color:hsl(var(--primary));font-size:13px;font-weight:550}
+.home .summary-strip {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:17px 0}
+.home .summary-strip a {display:flex;gap:16px;align-items:center;padding-inline:clamp(14px,2vw,32px);font-size:13px;color:hsl(var(--muted-foreground))}
+.home .summary-strip a+a {border-left:1px solid var(--edge)}
+.home .summary-strip svg {color:hsl(var(--primary));flex:none}
+.home .summary-strip strong {display:block;font-size:25px;line-height:1.2;letter-spacing:-.04em;color:hsl(var(--foreground));font-weight:620;font-variant-numeric:tabular-nums}
+.home .filmstrip,.home .overview {display:grid;gap:18px;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px}
+.home .reel {overflow:hidden;transition:border-color .18s}
+.home .still {height:clamp(144px,13vw,205px);position:relative;background:linear-gradient(120deg,#352f55,#151829);display:grid;place-items:center;color:#fff}
+.home .still video {width:100%;height:100%;object-fit:cover;object-position:50% 36%;position:absolute;inset:0;pointer-events:none}
+.home .still span {position:absolute;right:12px;bottom:10px;border-radius:6px;padding:3px 7px;background:#05060dd9;font-size:12px;font-variant-numeric:tabular-nums}
+.home .reel-info {padding:14px 16px}
+.home :is(.reel-info,.project-row)>div {min-width:0}
+.home h3 {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;font-weight:600;letter-spacing:-.01em}
+.home p {font-size:12px;color:hsl(var(--muted-foreground));margin-top:3px}
+.home .overview {grid-template-columns:minmax(0,1.9fr) minmax(265px,1fr);margin-top:0;align-items:start}
+.home .box {padding:21px 23px}
+.home .box .section-title {margin-bottom:10px}
+.home .project-row {padding:13px 0}
+.home .project-row+.project-row {border-top:1px solid var(--edge)}
+.home .project-row>div {flex:1}
+.home .project-row>span {text-transform:capitalize;border-radius:30px;padding:4px 10px;font-size:12px}
+.home :is(.project-row,.box,.reel-info) svg {flex:none;color:hsl(var(--muted-foreground))}
+.home .reading {color:hsl(var(--muted-foreground));font-size:13px;padding:9px 0}
+.home .reading span {color:hsl(var(--foreground));font-weight:550;font-variant-numeric:tabular-nums}
+.home a.reading {margin-top:10px;padding:16px 0 0;border-top:1px solid var(--edge)}
+.home a:hover :is(h3,strong,svg),.home a.reading:hover {color:hsl(var(--primary))}
+.home a.reel:hover {border-color:hsl(var(--primary)/.68)}
+.home .job-line {margin-top:10px}
+@media(max-width:1100px){
+  [data-ui=glass] .workspace>nav {width:192px}
+  [data-ui=glass] .nav-item {font-size:13px;gap:8px;padding-inline:10px}
+  .home .summary-strip a {gap:9px}
+  .home .filmstrip {gap:12px}
+  .home .reel-info {padding:12px}
+  .home .reel-info svg {display:none}
+}
+@media(max-width:900px){
+  [data-ui=glass] .workspace {flex-direction:column}
+  [data-ui=glass] .workspace>nav {width:100%;border-right:none;border-bottom:1px solid var(--edge);flex-direction:row;align-items:center}
+  [data-ui=glass] .workspace>nav>div:first-child {padding:0 14px;height:56px;border:0}
+  [data-ui=glass] .workspace>nav>div:nth-child(2) {display:flex;gap:4px;padding:8px;overflow:auto}
+  [data-ui=glass] .workspace :is(.stat-label+ .nav-item,.nav-item) {margin:0;white-space:nowrap;padding:9px 12px}
+  [data-ui=glass] .workspace>nav :is(.stat-label,div:last-child.border-t),[data-ui=glass] .workspace>nav>div:first-child span {display:none}
+  [data-ui=glass] .workspace header {height:60px;padding:10px 16px;gap:8px}
+  [data-ui=glass] .switch-theme span {display:none}
+  [data-ui=glass] .canvas>div {padding:22px 16px}
+}
+@media(max-width:700px){
+  .home {gap:18px}
+  .home .overview {grid-template-columns:minmax(0,1fr)}
+  .home .summary-strip {grid-template-columns:repeat(2,1fr);gap:18px 0}
+  .home .summary-strip a:nth-child(3) {border:0}
+  .home .filmstrip {display:flex;overflow-x:auto;padding:4px 3px 10px;scroll-snap-type:x proximity}
+  .home .reel {min-width:78%;scroll-snap-align:start}
+  .home .box {padding:16px}
+  .home .project-row>svg {display:none}
+  [data-ui=glass] .workspace .switch-ui {font-size:12px;padding:0 8px;flex:none}
+  [data-ui=glass] .workspace .switch-ui svg {display:none}
+  [data-ui=glass] .workspace header>div:nth-child(2) {display:none}
+  [data-ui=glass] .canvas .panel>.flex {flex-wrap:wrap}
+  [data-ui=glass] .create-page form.panel>.grid {grid-template-columns:minmax(0,1fr)}
+  [data-ui=glass] .create-page form.panel>.grid>* {grid-column:1}
+}
+@media(prefers-reduced-motion:reduce){
+  [data-ui=glass] .workspace * {transition:none!important;scroll-behavior:auto!important}
+  [data-ui=glass] .workspace .animate-pulse {animation:none}
+}
+@media(prefers-reduced-transparency:reduce){
+  [data-ui=glass] .workspace :is(nav,header,.surface,.panel) {background:hsl(var(--surface));backdrop-filter:none}
+}
+.glass-step,.form-stage {display:none}
+[data-ui=glass] .glass-step {display:inline}
+[data-ui=glass] .classic-step {display:none}
+[data-ui=glass] .create-page .form-stage {display:block;font-size:18px;font-weight:620;letter-spacing:-.02em}
+[data-ui=glass] .create-page .grid>.form-stage:not(:first-child) {border-top:1px solid var(--edge);padding-top:22px}
+[data-ui=glass] .create-page form>label {display:block}
+[data-ui=glass] .canvas #export-project {width:min(100%,460px)}
+[data-ui=glass] .canvas .export-table :is(th,td) {padding-inline:8px;white-space:nowrap;max-width:none}
+[data-ui=glass] .canvas .export-table td:nth-child(2) {min-width:185px;max-width:330px;white-space:normal}
+[data-ui=glass] .canvas .export-table :is(td,th):nth-child(3) {display:none}
+[data-ui=glass] .canvas .export-table select {width:189px;font-size:12px;padding-inline:8px}
+[data-ui=glass] .canvas .export-table input {width:16px;height:16px}
+[data-ui=glass] .canvas .export-table td:nth-child(7) {text-transform:lowercase;font-weight:600}
+[data-ui=glass] .analysis-page .pipeline {display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+[data-ui=glass] .pipeline>div>span {text-transform:lowercase;font-weight:550}
+[data-ui=glass] .pipeline>div>span:first-letter {text-transform:uppercase}
+[data-ui=glass] .pipeline .bg-primary {background:var(--action);border-color:transparent}
+[data-ui=glass] .analysis-page>a.underline {display:inline-flex;padding:10px 14px;border:1px solid var(--edge);background:hsl(var(--surface-2));border-radius:10px;font-weight:550;text-decoration:none}
+[data-ui=glass] .analysis-page>a.underline:hover {border-color:hsl(var(--primary))}
+[data-ui=glass] .analysis-page input[aria-label="Topic for local AI"] {padding:12px 14px;background:hsl(var(--surface-2));border:1px solid hsl(var(--input));border-radius:10px}
+[data-ui=glass] .workspace .fixed.bg-black\/90 {--muted-foreground:230 17% 75%;--primary:254 96% 78%;--foreground:230 30% 96%;color:white}
+[data-ui=glass] .canvas .fixed video {max-height:55dvh}
+@media(max-width:900px){
+  [data-ui=glass] .studio .workgrid {grid-template-columns:minmax(0,1fr) 255px;height:auto}
+  [data-ui=glass] .studio .script {display:flex;grid-column:1/-1;max-height:190px;overflow:auto}
+  [data-ui=glass] .studio .inspector {max-height:calc(var(--preview-h) + 76px)}
+  [data-ui=glass] .canvas .flex.justify-between {flex-wrap:wrap}
+}
+@media(max-width:700px){
+  [data-ui=glass] .analysis-page .pipeline {grid-template-columns:repeat(3,1fr)}
+  [data-ui=glass] .workspace .canvas .flex.justify-between>* {min-width:0;max-width:100%}
+  [data-ui=glass] .studio .inspector {max-height:260px}
+}
+@media(max-width:600px){
+  .switch-ui {flex-shrink:0}
+  [data-ui=classic] .workspace>nav {width:145px}
+  [data-ui=classic] .workspace header {flex-wrap:wrap;height:auto;padding:10px}
+  [data-ui=classic] .workspace header>div:first-child {flex-basis:100%}
+}

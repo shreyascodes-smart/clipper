@@ -25,6 +25,9 @@ export default function Studio(){
   useEffect(()=>{
     let live=true
     Promise.all([api.getClip(id!),request("/api/clips/"+id+"/studio"+window.location.search)]).then(async([clip,data])=>{
+      if(new URLSearchParams(window.location.search).get("layers")==="true"&&!data.edit.separated){
+        throw Error("Layer separation is unavailable. Restart Clippers with the latest backend, then reopen the generated cut.")
+      }
       await Promise.allSettled(data.fonts.map((f:Font)=>register(clip.project_id,f)))
       if(live)set({clip,data})
     }).catch(e=>fail(String(e)))
@@ -111,7 +114,7 @@ function Workspace({clip,data}:{clip:Clip;data:Data}){
   const [message,notify]=useState(""),[busy,lock]=useState(false),[version,output]=useState("")
   const [template,saveTemplate]=useState(localStorage.getItem("studio-style")||"")
   const video=useRef<HTMLVideoElement>(null),stage=useRef<HTMLDivElement>(null),track=useRef<HTMLDivElement>(null)
-  const past=useRef<Edit[]>([]),future=useRef<Edit[]>([]),running=useRef(0),queue=useRef(Promise.resolve()),initial=useRef(true)
+  const past=useRef<Edit[]>([]),future=useRef<Edit[]>([]),running=useRef(0),queue=useRef(Promise.resolve()),previous=useRef(data.edit)
   const scenes=d.scenes,total=duration(scenes),selected=d.layers[index],shot=scenes[scene]||scenes[0]
   const now=Math.max(0,active(scenes,Math.min(total-.001,time))),s=scenes[now]
   const pct=(t:number)=>100*t/total+"%"
@@ -163,9 +166,10 @@ function Workspace({clip,data}:{clip:Clip;data:Data}){
     return write
   }
   useEffect(()=>{
-    if(initial.current){initial.current=false;return}
+    if(previous.current===d)return
+    previous.current=d
     note("Saving…")
-    const h=setTimeout(()=>{void save(d)},450)
+    const h=setTimeout(()=>{void save(d).catch(()=>{/* save already displays the failure */})},450)
     return ()=>clearTimeout(h)
   },[d])
   useEffect(()=>{
