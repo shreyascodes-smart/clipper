@@ -301,6 +301,26 @@ async def list_clips(project_id: Optional[str] = None):
     return [ClipOut.model_validate(r) for r in rows]
 
 
+@router.api_route("/data/projects/{project_id}/clips/{filename}",methods=["GET","HEAD"])
+async def named_asset(project_id:str,filename:str):
+    from fastapi.responses import FileResponse
+    key,_,ext=filename.rpartition(".")
+    if ext not in ("mp4","srt"):
+        raise HTTPException(404)
+    async with async_session_factory() as session:
+        clip=await session.get(Clip,key)
+        if not clip or clip.project_id!=project_id or not clip.output_path:
+            raise HTTPException(404)
+        path=Path(clip.output_path).with_suffix("."+ext)
+        download_name=path.name
+        if not path.is_file() and ext=="mp4":
+            path=Path(settings.DATA_DIR)/"projects"/clip.project_id/"clips"/filename
+        if not path.is_file():
+            raise HTTPException(404)
+        return FileResponse(path,filename=download_name,content_disposition_type="inline",
+                            media_type="video/mp4" if ext=="mp4" else "application/x-subrip")
+
+
 @router.get("/clips/{clip_id}")
 async def get_clip(clip_id: str):
     async with async_session_factory() as session:
@@ -378,7 +398,7 @@ async def download_all(project_id: str):
             name.unlink(missing_ok=True)
             raise
     name = await asyncio.to_thread(archive)
-    return FileResponse(name, filename="clips.zip", background=BackgroundTask(name.unlink))
+    return FileResponse(name, filename=Path(paths[0]).parent.name+".zip", background=BackgroundTask(name.unlink))
 
 
 class Narration(BaseModel):

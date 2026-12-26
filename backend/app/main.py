@@ -31,6 +31,8 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
+    from app.services.exports import organize_existing
+    await organize_existing()
     await start_worker()
     yield
     await stop_worker()

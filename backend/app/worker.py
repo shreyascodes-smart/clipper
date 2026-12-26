@@ -332,8 +332,14 @@ async def _handle_render_clip(job, job_id: str) -> None:
             if segments:
                 from app.services.storage import atomic_write_bytes
                 atomic_write_bytes(Path(result.output_path).with_suffix(".srt"),subtitles.encode("utf8"))
+            from app.services.exports import folder,publish
+            from app.db.models import Candidate
+            project=await session.get(Project,project_id)
+            candidate=await session.get(Candidate,clip.candidate_id) if clip.candidate_id else None
+            directory=folder(project_id,project.name)
+            published=await asyncio.to_thread(publish,directory,clip,candidate,Path(result.output_path),bool(segments))
             clip.status = "rendered"
-            clip.output_path = result.output_path
+            clip.output_path = str(published)
             await session.commit()
             await job_manager.update_progress(job_id, status=JobStatus.COMPLETED, progress=100, message="Rendered")
         else:

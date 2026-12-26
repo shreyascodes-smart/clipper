@@ -100,6 +100,8 @@ async def create_project(
     elif not source_url:
         raise HTTPException(400, "Choose a video or enter a YouTube URL")
 
+    from app.services.exports import folder
+    name = folder(project_id,name).name
     async with async_session_factory() as session:
         project = Project(
             id=project_id,

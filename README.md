@@ -1,5 +1,11 @@
 # Clipper
 
+## Finding your videos
+
+Open `data/exports` in the project directory. Each new project gets one Windows-safe folder. Duplicate titles and repeat exports receive numbered suffixes. MP4 and SRT names include the project, highlight, source timestamp, style and resolution. Download all creates a project-named ZIP of current completed clips. Earlier render versions remain in the local folder.
+
+Keep the internal `data/projects` workspace intact. Export files use hard links when possible, so use a copy for external in-place editing. Browser downloads follow the browser's download location.
+
 ## Editing a timeline
 
 Open **Edit clip** for a clean source timeline. Automatic effects and speaker tracking remain in the automatic editor. Add media at the playhead using MP4, WebM, PNG, JPEG, WAV, MP3 or M4A. Each import gets its own lane, up to 16 imports and 512 MB each. Drag a block to move it, its edges to trim, or its picture to position it. Bring to front changes picture stacking below text. Imported tracks stay at their timeline times when scenes move and trim to the new end if you shorten the timeline. Removing a layer keeps its project file for undo and previous versions.

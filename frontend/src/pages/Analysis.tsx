@@ -171,6 +171,7 @@ export default function AnalysisPage() {
       <div className="grid gap-4 md:grid-cols-3">
         {[...clips].sort((a,b)=>(moments.find(m=>m.id===a.candidate_id)?.rank||0)-(moments.find(m=>m.id===b.candidate_id)?.rank||0)).map(c=>{
           const m=moments.find(x=>x.id===c.candidate_id);
+          const filename=c.output_path?.split(/[/\\]/).pop();
           const src= `/api/data/projects/${id}/clips/${c.id}.mp4`;
           return <article key={c.id} className="panel p-4 space-y-3">
             <div className="text-xs uppercase tracking-wide text-muted-foreground">{c.settings?.finish==="editorial"?(m?.overlap_group?.startsWith("v3-")?"Editorial draft · ":"Editorial · "):""}{m?.overlap_group?.includes("-podcast-")?"Podcast":c.settings?.caption_style||"Classic"}</div>
@@ -187,6 +188,7 @@ export default function AnalysisPage() {
             <p className="text-sm">{c.duration.toFixed(1)}s</p>
             <details><summary className="cursor-pointer">Transcript preview</summary>{m?.transcript_excerpt}</details>
             <p>Score {m?.score} · {m?.explanation}</p>
+            {filename&&<p className="break-words text-sm text-muted-foreground" title={c.output_path}>{filename}</p>}
             {c.status==="rendered" && <><video className="w-full max-h-96" controls preload="metadata" src={src}/><a download href={src}>Download MP4</a> <a download href={`/api/data/projects/${id}/clips/${c.id}.srt`}>Subtitles</a></>}
             {c.status==="failed" && c.error && <p>{c.error} <Button onClick={()=>api.rerenderClip(c.id)}>Retry</Button></p>}
             <a className="block underline" href={`/clips/${c.id}/editor`}>Edit clip</a>

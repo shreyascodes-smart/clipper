@@ -1,5 +1,9 @@
 # Foundation progress
 
+## Export organization
+
+Added persistent project folders, versioned MP4 and SRT filenames, project ZIP names and readable filenames in Analysis and Export Center. Verified the frontend build, collision test, isolated smoke export and an existing playback URL with a descriptive Content-Disposition header. The existing local library produced 41 named MP4s across four folders with zero duplicate filenames.
+
 ## Phase 3.5C · Timeline compositing and audio
 
 Added independent project media lanes, a live level mixer, draggable zoom keys with five easing choices, a reusable camera preset, 1440p output and faster encoder settings. Fill framing crops before scaling. Large filter graphs use a script file.

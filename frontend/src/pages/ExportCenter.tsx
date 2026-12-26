@@ -193,8 +193,8 @@ export default function ExportCenterPage() {
                           className="w-3 h-3 rounded border-input"
                         />
                       </td>
-                      <td className="py-2 text-sm font-mono">{c.output_path?.split(/[/\\]/).pop() || "pending"}</td>
-                      <td className="py-2 text-xs text-muted-foreground truncate max-w-[120px]">{c.project_id}</td>
+                      <td className="py-2 text-sm break-words" title={c.output_path||""}>{c.output_path?.split(/[/\\]/).pop() || "pending"}</td>
+                      <td className="py-2 text-xs text-muted-foreground">{c.output_path?.split(/[/\\]/).slice(-2)[0] || "Preparing"}</td>
                       <td className="py-2">
                         <select
                           value={preset.label}

@@ -25,7 +25,12 @@ with TestClient(app) as c:
     assert clips[0]["fps"] == (60 if smooth else 30)
     assert c.get(f"/api/projects/{pid}/downloads").content.startswith(b"PK")
     for clip in clips:
+        output=Path(clip["output_path"])
+        assert output.parent.name=="Smoke" and output.parent.parent.name=="exports"
+        assert output.name.startswith("Smoke - ") and output.with_suffix(".srt").is_file()
         assert b"-->" in c.get(f"/api/data/projects/{pid}/clips/{clip['id']}.srt").content
         download=c.get(f"/api/data/projects/{pid}/clips/{clip['id']}.mp4")
         assert download.status_code==200 and download.content[4:8]==b"ftyp"
+        from urllib.parse import unquote
+        assert output.name in unquote(download.headers["content-disposition"])
         print("CHECK download",len(download.content))
