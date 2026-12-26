@@ -54,7 +54,7 @@ def observe(frame, detector, cascade):
     return sorted(faces,key=lambda f:f[0])
 
 
-def frame_shot(rows, words):
+def frame_shot(rows, words, turns=()):
     pairs = [(t,f) for t,f in rows if len(f)==2]
     if len(pairs)<max(3,len(rows)*.45):
         centers = [max(f,key=lambda item:item[1])[0] for _,f in rows if f]
@@ -75,6 +75,26 @@ def frame_shot(rows, words):
         return np.mean(values) if values else 0
 
     begin, end = rows[0][0], rows[-1][0]
+    # Calibrate anonymous voices to the two visible faces separately for
+    # each camera angle. Only measure lips during the corresponding speech.
+    spans = [(max(a,begin),min(b,end),label) for a,b,label in turns
+             if min(b,end)-max(a,begin)>.45]
+    if spans:
+        evidence = [[],[]]
+        for a,b,label in spans:
+            evidence[label].append(activity(a,min(b,a+1.8)))
+        if all(evidence):
+            right_voice = int(np.median(evidence[1])>np.median(evidence[0]))
+            cuts = []
+            for a,b,label in spans:
+                center = centers[int(label==right_voice)]
+                if not cuts:
+                    cuts.append((begin,center))
+                elif center!=cuts[-1][1] and a-cuts[-1][0]>=.65:
+                    cuts.append((a,center))
+            return cuts
+        if len(turns)==1:
+            return [(begin,centers[int(activity(spans[0][0],spans[0][1])>0)])]
     handoffs = [b["start"] for a,b in zip(words,words[1:])
                 if a["word"].strip().endswith(("?","？")) and begin+.7<b["start"]<end-.4]
     first_end = min(handoffs or [begin+1.7])
@@ -101,14 +121,22 @@ def frame_shot(rows, words):
     return cuts
 
 
-def speaker_filter(path,start,duration,segments,sw,sh,width,height):
+def speaker_filter(path,start,duration,segments,sw,sh,width,height,audio_path=None):
     cw = int(sh*width/height)//2*2
-    words = [dict(w,start=w["start"]-start) for s in segments or [] for w in s.get("words",[])]
+    words = [dict(w,start=max(0,w["start"]-start),end=min(duration,w["end"]-start))
+             for s in segments or [] for w in s.get("words",[]) if w["end"]>start and w["start"]<start+duration]
     size = (480,round(480*sh/sw))
     detector = cv2.FaceDetectorYN.create(model(),"",size,.75) if model() else None
     cascade = None if detector else cv2.CascadeClassifier(cv2.data.haarcascades+"haarcascade_frontalface_default.xml")
     cap = cv2.VideoCapture(str(path))
     rows,cuts = [],[]
+    turns = None
+    def finish_shot():
+        nonlocal turns
+        if turns is None and sum(len(f)==2 for _,f in rows)>=max(3,len(rows)*.45):
+            from .dialogue import detect_turns
+            turns = detect_turns(audio_path,start,words)
+        cuts.extend(frame_shot(rows,words,turns or ()))
     last = None
     try:
         rate = cap.get(cv2.CAP_PROP_FPS) or 30
@@ -119,7 +147,7 @@ def speaker_filter(path,start,duration,segments,sw,sh,width,height):
                 break
             thumb = cv2.resize(frame,(48,27),interpolation=cv2.INTER_AREA)
             if rows and cv2.absdiff(thumb,last).mean()>24:
-                cuts.extend(frame_shot(rows,words))
+                finish_shot()
                 rows = []
             last = thumb
             t = i/rate
@@ -128,7 +156,7 @@ def speaker_filter(path,start,duration,segments,sw,sh,width,height):
     finally:
         cap.release()
     if rows:
-        cuts.extend(frame_shot(rows,words))
+        finish_shot()
     # Step function, never interpolate between faces or across camera edits.
     def offset(x):
         return str(max(0,min(sw-cw,round(sw*x-cw/2))))

@@ -511,17 +511,18 @@ def render_clip(
             source_rate = fps
         camera_rate = round(min(fps,source_rate),4)
         zoom = camera(cues,options.get("zoom"),camera_rate)
-        if options.get("finish")=="speaker-cut" and mode not in ("custom","center","duet"):
+        if mode=="speaker" or (options.get("finish")=="speaker-cut" and mode not in ("custom","center","duet")):
             from .speaker import speaker_filter
             if src_w/src_h > width/height:
-                vf = speaker_filter(source_path,start,dur,caption_segments,src_w,src_h,width,height)
+                vf = speaker_filter(source_path,start,dur,caption_segments,src_w,src_h,width,height,
+                                    dirs["audio"]/"mono_16k.wav")
             else:
                 vf = crop_filter_for_reframing(src_w,src_h,width,height,"center",None,crop_x,crop_y,False)
             vf += zoom
-        elif mode in ("impact","story","face","dynamic","speaker","duet"):
-            pairs = [] if mode in ("speaker","duet") else None
+        elif mode in ("impact","story","face","dynamic","duet"):
+            pairs = [] if mode=="duet" else None
             tracked = face_positions(source_path, start, end, .45 if pairs is not None else .65,pairs)
-            positions = tracked if mode=="speaker" else smooth_crop_path(tracked)
+            positions = smooth_crop_path(tracked)
             inset = (cinematic or options.get("finish")=="editorial") and height>width
             square = mode=="story" and height>width
             frame_h = round(width*.422)*2 if inset else width if square else height
@@ -536,16 +537,9 @@ def render_clip(
                 vf = f"split=2[lt][rt];[lt]{panels[0]}[top];[rt]{panels[1]}[bottom];[top][bottom]vstack"
                 options = {**options,"inset":False}
                 inset = False
-            elif reframe_mode in ("impact","story","auto", "dynamic","speaker","duet") and len(positions) >= 2:
+            elif reframe_mode in ("impact","story","auto", "dynamic","duet") and len(positions) >= 2:
                 stride = math.ceil(len(positions)/28)
                 positions = [(t-start, x, y) for t,x,y in positions[::stride]]
-                if mode=="speaker":
-                    cuts = []
-                    for point in positions:
-                        if cuts and abs(point[1]-cuts[-1][1])>.23:
-                            cuts.append((point[0]-.04,*cuts[-1][1:]))
-                        cuts.append(point)
-                    positions = cuts
                 dyn = dynamic_crop_filter(src_w, src_h, width, frame_h, positions)
                 vf = dyn or crop_filter_for_reframing(src_w, src_h, width, height, mode, positions, crop_x, crop_y, use_gpu_filters)
             else:
@@ -585,7 +579,8 @@ def render_clip(
             vf = vf + f",subtitles={_esc_subtitles_path(ass_path)}"
 
         graph = ["-vf",vf]
-        audio_fx = ["-af", f"afade=t=in:st=0:d=0.3,afade=t=out:st={max(0.1,dur-.3)}:d=0.3"]
+        # De-click only. A long fade here would erase consonants at both ends.
+        audio_fx = ["-af", f"afade=t=in:d=0.005,afade=t=out:st={dur-.005}:d=0.005"]
         if finish=="cinema":
             import tempfile
             from .cinema import compose_graph

@@ -4,7 +4,7 @@ import uuid
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Body
+from fastapi import APIRouter, HTTPException, Body, Query
 from sqlalchemy import select
 
 from app.core.config import get_settings
@@ -45,9 +45,10 @@ async def start_analysis(project_id: str, req: Optional[SegmentRequest] = None):
 
 
 @router.post("/projects/{project_id}/recut")
-async def recut(project_id: str, style: str, focus: str = Body("",embed=True,max_length=300), finish: str = "natural",
-                depth: str = "off", zoom: str = "off", layout: str = "preset",
-                typeface: str = "book", interpolation: str = "off"):
+async def recut(project_id: str, style: str, focus: str = Body("",embed=True,max_length=300), finish: str = "speaker-cut",
+                depth: str = "off", zoom: str = "off", layout: str = "center",
+                typeface: str = "condensed", interpolation: str = "off",
+                count: Optional[int] = Query(None,ge=1,le=20)):
     if style not in {"auto","impact","story","classic","podcast"}:
         raise HTTPException(400,"Unknown editing style")
     async with analysis_lock:
@@ -60,7 +61,8 @@ async def recut(project_id: str, style: str, focus: str = Body("",embed=True,max
                 raise HTTPException(409,"Wait for the current batch to finish")
         job = await job_manager.create(uuid.uuid4().hex,"ANALYZE",project_id=project_id,
             result={"recut":style,"focus":focus,"finish":finish,"depth":depth,"zoom":zoom,
-                    "layout":layout,"typeface":typeface,"interpolation":interpolation})
+                    "layout":layout,"typeface":typeface,"interpolation":interpolation,
+                    **({"count":count} if count else {})})
         return {"job_id":job.id}
 
 
@@ -74,7 +76,8 @@ async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[Segm
         if recut_style:
             import json
             options = {**options,**(edits or {}),"style":recut_style,"duration":None,"intro":False}
-            saved = project_dir(project_id)/"transcripts"/"words.json"
+            folder = project_dir(project_id)/"transcripts"
+            saved = folder/"words_edited.json" if (folder/"words_edited.json").exists() else folder/"words.json"
             result = await asyncio.to_thread(lambda: json.loads(saved.read_text(encoding="utf8")))
         else:
             import time
@@ -118,7 +121,7 @@ async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[Segm
             scene_times = [p[0] for p in smooth_crop_path(positions_raw)]
         except Exception:
             scene_times = []
-        await job_manager.update_progress(job_id, status="RANKING", progress=75, message="Ranking candidate moments")
+        await job_manager.update_progress(job_id, status="RANKING", progress=75, message="Ranking complete thoughts and checking speech boundaries")
         cfg = (load_manifest(project_id) or {}).get("segmentation", {})
         weights = cfg.get("weights")
         count = options.get("count", 3)
@@ -126,7 +129,8 @@ async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[Segm
         candidates = await asyncio.to_thread(generate_candidates,
             words,
             scene_times=scene_times,
-            min_duration=(req.target_min_duration if req else target*.8 if target else min(12.0, max(0.1, result["duration"] / (count+2)))),
+            audio_path=project_dir(project_id)/"audio"/"mono_16k.wav",
+            min_duration=(req.target_min_duration if req else target*.8 if target else min(12.0, max(0.1, (project.source_duration or result.get("duration",0)) / (count+2)))),
             max_duration=(req.target_max_duration if req else target*1.2 if target else 60.0),
             min_score=(req.min_score if req else 0.0),
             max_candidates=(req.max_candidates if req else max(10, count)),
@@ -142,7 +146,7 @@ async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[Segm
             ids = []
             for c in candidates:
                 import hashlib
-                identity = (options.get("finish"),c["explanation"])
+                identity = ("3.5A",options.get("finish"),c["explanation"])
                 identity += tuple(options.get(k) for k in ("layout","typeface","interpolation"))
                 if options.get("depth","off")!="off" or options.get("zoom","off")!="off":
                     identity += (options.get("depth"),options.get("zoom"))

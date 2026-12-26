@@ -15,6 +15,7 @@ export default function AnalysisPage() {
   const [clips,setClips] = useState<any[]>([]);
   const [moments,setMoments] = useState<any[]>([]);
   const [style,setStyle]=useState("auto");
+  const [count,setCount]=useState("");
   const [recutStatus,setRecutStatus]=useState("");
   const [focus,setFocus]=useState("");
   const [finish,setFinish]=useState("speaker-cut");
@@ -141,10 +142,17 @@ export default function AnalysisPage() {
         <label>New cuts · saved transcript, automatic length, no title <select value={style} onChange={e=>setStyle(e.target.value)}>
           <option value="auto">Automatic</option><option value="podcast">Podcast · favor Q&amp;A</option><option value="impact">Punchline · 9–19s</option><option value="story">Story · 30–60s</option><option value="classic">Classic</option>
         </select></label>
+        <label>Render <select value={count} onChange={e=>setCount(e.target.value)}>
+          <option value="">Project count</option>
+          <option value="1">Best moment only</option>
+          <option value="3">Top 3</option>
+          <option value="5">Top 5</option>
+        </select></label>
         <Button disabled={active.length>0||recutStatus==="Queuing…"} onClick={async()=>{
           setRecutStatus("Queuing…");
           try {
             const params=new URLSearchParams({style,finish,...motion});
+            if(count)params.set("count",count);
             const response=await fetch("/api/projects/"+id+"/recut?"+params,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({focus})});
             if(!response.ok)throw Error((await response.json()).detail||"Could not queue cuts");
             setRecutStatus("Queued · existing clips are kept. Identical cuts are reused.");
@@ -165,6 +173,8 @@ export default function AnalysisPage() {
             {c.settings?.finish?.startsWith("cinema") && <span className="text-xs text-primary">{c.settings.finish==="cinema"?"Cinematic · music and SFX":"Cinematic · original audio"}</span>}
             {c.settings?.depth && <div className="text-xs text-muted-foreground">{c.settings.layout||"preset"} · {c.fps} fps · {c.settings.typeface||c.settings.depth} · {c.settings.zoom||"off"} zoom</div>}
             <h3>{c.settings?.studio?"Timeline edit · ":""}{m ? "#"+m.rank+" "+m.title : "Edited clip"}</h3>
+            {m?.factor_scores?.["Audio pause"]===100 && !c.settings?.studio && c.end_time===m.end_time &&
+              <p className="text-xs text-muted-foreground">Ends in a detected pause · {Math.round((m.end_time-m.start_time)*10)/10}s</p>}
             {["editorial","cinema","cinema-dry"].includes(c.settings?.finish) && m?.topic && m.topic!==m.title && m.transcript_excerpt?.includes(m.topic) && (m.explanation?.includes("question and response") || /[.!।]$/.test(m.topic)) &&
               <blockquote className="border-l-2 border-primary pl-3 font-serif italic text-lg">“{m.topic}”</blockquote>}
             <p>{c.start_time}s – {c.end_time}s · {c.status}</p>

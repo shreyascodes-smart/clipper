@@ -43,7 +43,7 @@ def _sentences_from_words(words: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             cur = []
         cur.append(w)
         text = w.get("word", "")
-        cut = text.rstrip().endswith((".", "!", "?", "…"))
+        cut = text.rstrip().endswith((".", "!", "?", "？", "…"))
         gap = w.get("start", 0) - (cur[0].get("start", 0) if cur else 0)
         if cut or text.rstrip().endswith("।") or (gap > 8 and text.endswith(",")) or gap > 18:
             sentences.append(_finalize(cur))
@@ -155,7 +155,7 @@ def generate_candidates(
     min_score: float = 50.0,
     max_candidates: int = 10,
     weights: Optional[Dict[str, int]] = None,
-    style: str = "auto", custom: bool = False, focus: str = "",
+    style: str = "auto", custom: bool = False, focus: str = "", audio_path=None,
 ) -> List[Dict[str, Any]]:
     weights = weights or DEFAULT_WEIGHTS
     sentences = _sentences_from_words(words)
@@ -177,12 +177,31 @@ def generate_candidates(
     commands = re.compile(r"^(get|stop|start|go|cut|don't|never|imagine|think|listen|look|you (have|need|can't|must))\b",re.I)
     turn = re.compile(r"\b(but|until|instead|yet|finally|because|even though|realized|decided|learned|answer\w*|that's why|so I|what if|लेकिन|इसलिए)\b",re.I)
     weak = re.compile(r"^(and|or|but|so|like|yeah|well|uh|um|right|then|with|okay|you know|hang on|that|which|it's called)\b",re.I)
+    from .dialogue import audio_samples, landing, verify_exchanges
+    samples = audio_samples(audio_path)
+    boundaries = []
+    for index,sentence in enumerate(sentences):
+        following = sentences[index+1]["start"] if index+1<len(sentences) else (
+            len(samples)/16000 if samples is not None else sentence["end"])
+        boundaries.append(landing(samples,sentence["end"],following))
+    promo = re.compile(r"\b(sponsored by|use (my|our) code|link in the description|subscribe to|like and subscribe|thanks for watching|welcome back to)\b",re.I)
+    weak_end = re.compile(r"^(?:yeah|yes|okay|right|exactly|correct|absolutely|i (?:agree|know)|you know|thank you|that's (?:it|right)|हां|हाँ)[.!। ]*$",re.I)
+    insight = re.compile(r"\b(more than|less than|rather than|instead of|realized|learned|taught|changed|only way|that's (?:why|how)|difference between|what matters|never|unless|without|इसलिए|सीखा|कभी)\b",re.I)
     cands = []
     for i,first in enumerate(sentences):
-        start = first["start"]
+        previous = sentences[i-1]["end"] if i else 0
+        start = max(0,first["start"]-min(.09,max(0,first["start"]-previous)*.4))
         opening = first["text"]
         imperative = bool(commands.search(opening))
         question = opening.endswith(("?", "？"))
+        tokens_open = re.findall(r"[\w']+",opening.casefold())
+        # A tag, restarted question, or context-free follow-up makes a poor hook.
+        stutter = len(tokens_open)>=5 and len(set(tokens_open))/len(tokens_open)<.73
+        dangling = re.search(r"\b(like|through|going to|about the|you know|and then|is it|right|or what)\?$",opening,re.I)
+        unclear = question and (stutter or dangling or first["word_count"]<=4 or
+                                re.search(r"\b(it|that|this) (i|you|he|she) (go|do|did)\b",opening,re.I))
+        if unclear and style in ("auto","podcast") and len(sentences)>4:
+            continue
         incomplete = bool(weak.search(opening)) or len(opening.split())<3
         base, factors = score_candidate(sentences,i,start,first["end"],weights,scene_times)
         energy, nwords, silence = 0,0,0
@@ -196,7 +215,9 @@ def generate_candidates(
                     gap>1.65 or last["text"].endswith("?") and gap>.28 or
                     re.match(r"^(so you|okay|all right|hang on)\b",last["text"],re.I)):
                 break
-            if dur>max_duration+.001 or gap>2.6:
+            if dur>max_duration+.1 or gap>2.6 or promo.search(last["text"]):
+                break
+            if j>i and question and last["text"].endswith(("?","？")) and nwords>=first["word_count"]+8:
                 break
             silence += max(0,gap)
             parts.append(last["text"])
@@ -207,16 +228,23 @@ def generate_candidates(
             tail = parts[-1].strip()
             pause = sentences[j+1]["start"]-end if j+1<len(sentences) else .45
             closed = tail.endswith((".","!","।")) and not tail.endswith("...")
-            if tail.endswith(("?",",","...")) or (not closed and pause<.28):
+            if tail.endswith(("?","？",",","...","…",":","-","—")) or (not closed and pause<.55):
                 continue
-            if re.search(r"\b(and|the|a|to|but|because|when|of|that|with|if|or)$",tail,re.I):
+            if weak_end.match(tail) or re.search(r"\b(and|the|a|to|but|because|when|of|that|with|if|or|which|my|your|an|और|लेकिन|क्योंकि)[.!। ]*$",tail,re.I):
+                continue
+            # A long ASR segment can break at 18s even in the middle of a thought.
+            if not closed and (last["word_count"]<4 or j+1==len(sentences) and not boundaries[j][1]):
+                continue
+            end,quiet = boundaries[j]
+            dur = end-start
+            if custom and dur>max_duration+.001:
                 continue
             passage = " ".join(parts)
             tension = len(set(cues.findall(passage.lower())))
             resolution = bool(turn.search(" ".join(parts[-2:])))
             contrast = bool(turn.search(passage))
             echo = len({w for w in re.findall(r"\w{5,}",opening.lower()) if w in tail.lower()}) if i!=j else 0
-            complete = (closed and pause>=.18) or pause>.58 or j==len(sentences)-1
+            complete = quiet or (closed and pause>=.18) or pause>.58 or j==len(sentences)-1
             repeated = sum(bool(commands.match(p)) for p in parts)
             lesson = bool(re.search(r"\b(important|learned|realized|decided|better|everything|answer\w*|had to|taught|reason|that's where|that's why)\b",tail,re.I))
             arc = (tension>=2 and contrast and lesson and dur>=20)
@@ -225,7 +253,11 @@ def generate_candidates(
             ideal = (min_duration+max_duration)/2 if custom else (13 if style=="impact" or style=="auto" and imperative else 43)
             fit = max(0,1-abs(dur-ideal)/ideal)
             punch = imperative or question or bool(cues.search(opening))
-            payoff = resolution or echo or bool(cues.search(tail)) or lesson or challenge
+            takeaway = closed and 4<=last["word_count"]<=24 and bool(insight.search(tail) or echo or lesson)
+            payoff = takeaway or resolution or echo or bool(cues.search(tail)) or lesson or challenge
+            payoff_bonus += 14*takeaway + 8*quiet - 12*(not closed) - 15*(pause<.08 and j+1<len(sentences))
+            if i and sentences[i-1]["text"].endswith(("?","？")) and style in ("auto","podcast"):
+                payoff_bonus -= 12
             long_opening = len(opening.split())>22
             if challenge:
                 # Prefer the first command of a sequence, ending on another command.
@@ -255,37 +287,38 @@ def generate_candidates(
             if tension: reasons.append("emotional stakes")
             if contrast: reasons.append("change of direction")
             if payoff: reasons.append("closing takeaway")
-            if complete: reasons.append("natural pause")
-            # A short command can stand on its own before an explanatory clause.
-            if challenge and commands.match(tail):
-                for k,w in enumerate(last["words"]):
-                    if k>=4 and w["word"].strip().lower() in {"because","which"} and w["start"]-start>=min_duration:
-                        end = last["words"][k-1]["end"]
-                        dur = end-start
-                        passage = " ".join(parts[:-1]+[_finalize(last["words"][:k])["text"]])
-                        break
+            if quiet: reasons.append("verified audio pause")
+            elif complete: reasons.append("natural pause")
             direct = re.match(r"^(?:(?:so|and|but|then)[, ]+)?(?:what|why|how|when|where|who|which|can|could|would|do|does|did|should|is|are|will|क्या|कैसे|क्यों|कब|आप|तुम|kaise|kya|kyun)\b",opening,re.I)
             tag = re.search(r"\b(?:right|ok|okay|you know|isn't it|है ना)\?$",opening,re.I)
-            self_talk = re.match(r"^(?:why|how|what|when) (?:can'?t|can|should|do|am|did|would) i\b",opening,re.I)
+            self_talk = re.match(r"^(?:(?:why|how|what|when) )?(?:can't|can|should|do|am|did|would) i\b",opening,re.I)
             exchange = (question and bool(direct) and not tag and not self_talk and j>i and 4<=first["word_count"]<=26
                         and first["end"]-start<=10 and sentences[i+1]["start"]-first["end"]<2.5
-                        and not parts[1].endswith("?") and nwords-first["word_count"]>=16
+                        and not parts[1].endswith("?") and nwords-first["word_count"]>=10
                         and closed and first["end"]-start<dur*.42)
             cands.append(dict(exchange=exchange, start_time=round(start,3),end_time=round(end,3),duration=round(dur,3),
                 score=score,title=opening[:78],hook=opening,explanation=" · ".join(reasons),
                 transcript_excerpt=passage,factor_scores={**vars(factors),"payoff":float(bool(payoff)),
-                "ending":float(complete),"pacing":fit},source_sentence_index=i,last_sentence=j))
+                "ending":float(complete),"pacing":fit,"Audio pause":int(quiet)*100,
+                "Closing insight":int(takeaway)*100},source_sentence_index=i,last_sentence=j))
 
     from .moments import rerank
     rerank(cands, sentences, focus.strip())
+    if style in ("auto","podcast"):
+        verify_exchanges(cands,sentences,samples,min(32,max(12,max_candidates*2)))
     for c in cands:
         if c.pop("exchange") and style in ("auto","podcast"):
             relevance = c["factor_scores"].get("Answer relevance", 30)
             if relevance >= 18:
                 addressed = bool(re.search(r"\b(you|your|आप|तुम|aap|tum)\b",c["hook"],re.I))
-                bonus = (13+9*addressed if style=="podcast" else 3) + min(4,relevance/10)
+                bonus = (10+6*addressed if style=="podcast" else 5+3*addressed) + min(5,relevance/10)
+                bonus += 3*(c["factor_scores"]["Closing insight"]>0)
                 c["score"] = round(c["score"]+(100-c["score"])*bonus/40,1)
                 c["explanation"] += " · question and response"
+    # Prefer clean exits over apparently strong lines running straight into speech.
+    if samples is not None and any(c["factor_scores"]["Audio pause"] for c in cands):
+        cands = [c for c in cands if c["factor_scores"]["Audio pause"] or
+                 c["end_time"]-sentences[c["last_sentence"]]["end"]>=.12]
     cands = [c for c in cands if c["score"] >= min_score]
     cands.sort(key=lambda c: -c["score"])
     selected: List[Dict[str, Any]] = []
@@ -295,7 +328,8 @@ def generate_candidates(
             if "_vector" in c:
                 import numpy as np
                 a,b = c["_vector"],s["_vector"]
-                if a @ b > .88 * np.linalg.norm(a) * np.linalg.norm(b):
+                if (a @ b > .88 * np.linalg.norm(a) * np.linalg.norm(b) or
+                        c["_ending"] @ s["_ending"]>.87):
                     overlap = True
                     break
             if _overlaps(c, s) or _jaccard(c["transcript_excerpt"], s["transcript_excerpt"]) > 0.55:
@@ -308,6 +342,7 @@ def generate_candidates(
 
     for i, c in enumerate(selected):
         c.pop("_vector",None)
+        c.pop("_ending",None)
         c["rank"] = i + 1
         c["overlap_group"] = f"group-{i + 1}"
     return selected

@@ -47,5 +47,5 @@ def compose_graph(folder, tmp, dur, vf, ffmpeg):
     score(folder,music,dur,[BEAT*2],ffmpeg)
     filters = ["[0:a:0]asetpts=PTS-STARTPTS,asplit=2[voice][key]",
                "[1:a][key]sidechaincompress=threshold=0.045:ratio=3:attack=12:release=250[bed]",
-               f"[voice][bed]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95:level=false:latency=1,afade=out:st={max(0,dur-.18)}:d=0.18[mix]"]
+               f"[voice][bed]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95:level=false:latency=1,afade=out:st={max(0,dur-.005)}:d=0.005[mix]"]
     return ["-i",str(music),"-vf",vf,"-filter_complex",";".join(filters),"-map","0:v:0","-map","[mix]"]

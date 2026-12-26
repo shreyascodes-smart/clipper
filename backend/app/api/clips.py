@@ -107,12 +107,12 @@ class ClipOut(BaseModel):
 
 
 class BatchCreate(BaseModel):
-    layout: str = "preset"
-    typeface: str = "book"
+    layout: str = "center"
+    typeface: str = "condensed"
     interpolation: str = "off"
     depth: str = "off"
     zoom: str = "off"
-    finish: str = "natural"
+    finish: str = "speaker-cut"
     style: str = "auto"
     intro: bool = False
     captions: bool = True

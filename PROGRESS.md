@@ -1,5 +1,13 @@
 # Foundation progress
 
+## Phase 3.5A · Speaker detection and highlight selection
+
+- The default speaker cut uses anonymous two-voice clustering and eye-aligned lip motion on shared shots. The short list of interview questions gets an additional voice comparison. Voice vectors are transient. Single shots stay locked to the visible face.
+- Ranking considers whether the final thought resolves the opening, demotes filler and repeated conclusions, and skips common promotional phrases. Recuts use transcript corrections. The project count can be overridden for a single best cut or a small batch.
+- Automatic cuts reserve headroom and check 10 ms waveform windows for a quiet exit before the next word. The automatic renderer uses a 5 ms de-click fade. Manual timeline boundaries remain user controlled.
+- Verified with an unfocused Podcast recut on a full-length interview. The top result kept the host question, cut to the guest at 2.65 s, and retained the guest through the camera change at 10.72 s. Sampled frames around both cuts and measured the final audio. The last 100 ms were quiet. AAC and H.264 both measured 26.500 s at 1080×1920. The frontend build, 10 focused tests and isolated smoke export passed.
+- Remaining limits include overlapping speakers, translated or poorly punctuated speech, camera angles hiding the active speaker and sources with no quiet gap. No promise of perfect timing when ASR timestamps drift. Existing exports are preserved. Use a new recut to apply the changes.
+
 ## Speaker cut
 
 New projects and recuts default to full-height framing, direct cuts, centered condensed captions and original audio. Other finishes remain selectable. The first wide-to-portrait render caches a hash-checked OpenCV YuNet model under DATA_DIR/models, with Haar fallback offline. Frames stay local. Question punctuation and relative mouth motion guide two-person framing. Overlapping speech, missed faces and incorrect punctuation can still cause wrong selections.

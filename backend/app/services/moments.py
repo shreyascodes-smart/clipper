@@ -61,7 +61,10 @@ def rerank(candidates, sentences, focus):
     anchors = ["What if everything you believe is wrong?", "I never told anyone this secret.",
                "This was the hardest moment of my life.", "I was terrified of failing.",
                "That is the lesson I learned.", "Here is how I solved the problem.",
-               "Thanks for watching, subscribe and follow our sponsor.", focus or "key insight"]
+               "Thanks for watching, subscribe and follow our sponsor.", focus or "key insight",
+               "The surprising truth was the opposite of what I expected.",
+               "That experience changed how I live and what I believe.",
+               "Yeah, okay, that's right, I mean, you know what I mean."]
     try:
         refs = encode(tuple(anchors))
         texts = [s["text"] for s in sentences]
@@ -85,8 +88,8 @@ def rerank(candidates, sentences, focus):
         emphasis = window[:,7] if focus else window[:,2:6].max(axis=1)
         eligible = range(i+int(c.get("exchange",False)),j+1)
         if c.get("exchange"):
-            related = vectors[i+1:min(j+1,i+4)] @ vectors[i]
-            f["Answer relevance"] = round(100*max(0,float(related.max())))
+            related = vectors[i+1:j+1] @ vectors[i]
+            f["Answer relevance"] = round(100*max(0,float(.7*related.max()+.3*related[-1])))
         # Prefer a complete, quotable line within the actual answer.
         lines = [k for k in eligible if 4<=sentences[k]["word_count"]<=15
                  and sentences[k]["text"].endswith((".","!","।"))
@@ -95,8 +98,17 @@ def rerank(candidates, sentences, focus):
         c["topic"] = sentences[best]["text"][:180]
         if c.get("exchange"):
             c["topic"] = takeaway(c["transcript_excerpt"][len(c["hook"]):].strip(),c["topic"])
-        editorial = (.55*c["score"] + 10*hook + 9*emotion + 18*closure +
-                     8*continuity - 32*max(0,window[:,6].max()-.4))
+        # Score the last idea separately from the strongest line anywhere in
+        # the passage. Don't reward dragging a good answer into a new topic.
+        payoff = float(window[-1,[4,5,8,9]].max())
+        trailing = max(0,float(window[:,[4,5,8,9]].max())-payoff-.14)
+        filler = max(0,float(max(window[0,10],window[-1,10]))-.35)
+        f["Closing relevance"] = round(100*payoff)
+        editorial = (.51*c["score"] + 9*hook + 8*emotion + 14*closure +
+                     8*continuity + 10*payoff - 15*trailing - 26*filler -
+                     32*max(0,window[:,6].max()-.4))
+        if c.get("exchange"):
+            editorial += min(5,f["Answer relevance"]/10) - 9*(f["Answer relevance"]<18)
         if focus:
             editorial = .55*editorial + 45*min(1,relevance*1.6)
             f["Topic match"] = round(float(relevance)*100)
@@ -111,3 +123,4 @@ def rerank(candidates, sentences, focus):
             if relevance < .22:
                 c["explanation"] += " (weak match)"
         c["_vector"] = vectors[i:j+1].mean(axis=0)
+        c["_ending"] = vectors[j]

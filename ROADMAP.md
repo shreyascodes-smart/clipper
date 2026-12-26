@@ -5,7 +5,7 @@ See PROGRESS.md for the validation matrix and SETUP_WINDOWS.md for use. Keep the
 
 ## Maintenance
 - Measure accuracy on additional natural Hindi and mixed-language conversations. Verify GPU transcription with compatible CUDA libraries before changing the local CPU setting.
-- Test additional long interviews and shot changes. Face tracking follows a prominent face and cannot identify who is speaking. Keep center and blur options available.
+- Test more interviews with overlapping voices and moving cameras. Phase 3.5A matches two voice clusters to visible lip motion on shared shots, with visual fallback. Keep center and blur options available.
 - Keep hosted inference disabled unless the selected account has verified free-tier access with billing disabled.
 - Repeat crash recovery tests on actual power interruptions when practical. Current tests use persisted interrupted state.
 
