@@ -724,6 +724,12 @@ def render_clip(
         logger.exception("render.failed", extra={"clip_id": clip_id})
         return RenderResult(ok=False, error=str(exc))
     finally:
+        for scratch in (tmp_path, tmp_path.with_suffix(".title.mp4"),
+                        tmp_path.with_suffix(".mixed.mp4"), dirs["tmp"]/f"{clip_id}.ass"):
+            try:
+                scratch.unlink(missing_ok=True)
+            except OSError:
+                logger.warning("Could not remove render scratch %s", scratch)
         if workspace:
             workspace.cleanup()
 

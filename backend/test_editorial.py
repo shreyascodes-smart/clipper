@@ -50,3 +50,13 @@ def test_quote_requires_exact_words():
         return "".join(compose([{"words":timed(phrase)}],0,{"emphasis":emphasis},str))
     assert "ACD8EF" in compose_text(phrase)
     assert "ACD8EF" not in compose_text("Start with a large action.")
+
+
+def test_question_keeps_the_reversal(monkeypatch):
+    monkeypatch.setattr("app.services.moments.rerank", lambda *args: None)
+    hook="How did you recover from losing the race?"
+    answer="I thought I needed to train harder every day. But I learned that rest matters more than extra miles."
+    result=generate_candidates(timed(hook+" "+answer+" Let me explain."),style="podcast",min_score=0)
+    assert result[0]["hook"]==hook
+    assert result[0]["transcript_excerpt"].endswith("extra miles.")
+    assert result[0]["factor_scores"]["Ending strength"]>0

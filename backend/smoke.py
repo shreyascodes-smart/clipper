@@ -1,6 +1,7 @@
 import os,tempfile,time,sys
 from pathlib import Path
-os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="Clip test "),WHISPER_DEVICE="cpu",WHISPER_COMPUTE_TYPE="int8",HF_HUB_OFFLINE="1")
+scratch=tempfile.TemporaryDirectory(prefix="Clip test ",ignore_cleanup_errors=True)
+os.environ.update(DATA_DIR=scratch.name,WHISPER_DEVICE="cpu",WHISPER_COMPUTE_TYPE="int8",HF_HUB_OFFLINE="1")
 from fastapi.testclient import TestClient
 from app.main import app
 with TestClient(app) as c:
@@ -34,3 +35,15 @@ with TestClient(app) as c:
         from urllib.parse import unquote
         assert output.name in unquote(download.headers["content-disposition"])
         print("CHECK download",len(download.content))
+        endpoint=f"/api/clips/{clip['id']}/studio"
+        original=c.get(endpoint).json()["edit"]
+        layered=c.get(endpoint+"?layers=true").json()["edit"]
+        assert layered["separated"] and layered["generated"]!=original["generated"]
+        assert any(l["kind"]=="caption" for l in layered["layers"])
+        title=next(l for l in layered["layers"] if l["kind"]=="title")
+        title["text"]="New headline"
+        assert c.put(endpoint,json=layered).is_success
+        assert c.get(endpoint+"?layers=true").json()["edit"]==layered
+        assert c.get(endpoint).json()["edit"]==original
+        print("CHECK independent timeline round trip")
+scratch.cleanup()

@@ -8,6 +8,7 @@ import "./studio.css";
 type Font={id:string;name:string}
 type Data={url:string;peaks:number[];edit:Edit;original:Edit;fonts:Font[];draft:boolean}
 const builtins=[{id:"book",name:"Baskerville Old Face"},{id:"classic",name:"Garamond"},{id:"modern",name:"Gill Sans MT"}]
+builtins.push(...Object.entries({condensed:"Impact",franklin:"Franklin Gothic Demi Cond",bodoni:"Bodoni MT",heavy:"Arial Black",grotesk:"Bahnschrift",italic:"Georgia",hindi:"Nirmala UI"}).map(([id,name])=>({id,name})))
 async function request(url:string,opts?:RequestInit){
   const r=await fetch(url,opts)
   if(!r.ok)throw Error((await r.text()).slice(0,240))
@@ -323,16 +324,29 @@ function Workspace({clip,data}:{clip:Clip;data:Data}){
     {message&&<div role="status" className="notice">{message} {version&&!busy&&<a href={"/api/data/projects/"+clip.project_id+"/clips/"+version+".mp4"} target="_blank" rel="noreferrer">Open MP4 ↗</a>}<button onClick={()=>notify("")}>×</button></div>}
     <div className="workgrid">
       <aside className="script">
-        {d.generated&&!clip.settings?.studio&&<GeneratedControls clip={clip} onSeek={t=>{
+        {d.generated&&!clip.settings?.studio&&<div className="generated-tools">
+          <a href={"/clips/"+clip.id+"/editor"+(d.separated?"":"?layers=true")} onClick={async e=>{
+            e.preventDefault()
+            const target=e.currentTarget.href
+            try{await save(d);window.location.assign(target)}catch{notify("Could not save this draft. Please try again.")}
+          }}>
+            {d.separated?"View original generated cut":"Separate captions & motion ↗"}</a>
+          <p>{d.separated?"Select captions or graphics on their tracks. Select the scene for camera keys.":"Creates a separate draft and caches one clean video on first use. Your original stays available."} Depth words become foreground titles. Masks and animated lettering may look different.</p>
+        </div>}
+        {d.generated&&!d.separated&&!clip.settings?.studio&&<GeneratedControls clip={clip} onSeek={t=>{
           const i=scenes.findIndex(x=>x.a<=t&&x.b>t)
           if(i>=0){play(false);seek(offset(scenes,i)+t-scenes[i].a)}
         }}/>}
-        <div className="row"><strong>{d.generated?"Extra captions":"Transcript"}</strong><span className="fill"/><button onClick={()=>add("caption")} title="New caption"><Plus/></button></div>
+        {d.separated&&<details><summary>Graphics &amp; titles ({d.layers.filter(l=>l.kind==="title").length})</summary>
+          {d.layers.map((l,i)=>l.kind==="title"&&<button key={i} className={"phrase "+(i===index?"chosen":"")} onClick={()=>{play(false);clearMedia();select(i);seek((l.a+l.b)/2)}}>
+            <small>{clock(l.a)}</small>{l.text} · {l.animation}
+          </button>)}</details>}
+        <div className="row"><strong>{d.generated&&!d.separated?"Extra captions":"Transcript"}</strong><span className="fill"/><button onClick={()=>add("caption")} title="New caption"><Plus/></button></div>
         {d.layers.map((l,i)=>({l,i})).filter(({l})=>l.kind==="caption").sort((a,b)=>a.l.a-b.l.a).map(({l,i})=>
           <button key={i} className={"phrase "+(i===index?"chosen":l.a<=time&&time<l.b?"active":"")} onClick={()=>{play(false);clearMedia();select(i);seek((l.a+l.b)/2)}}>
             <small>{clock(l.a).slice(0,5)}</small>{l.text||"Empty caption"}
           </button>)}
-        <p>{d.generated?"Original captions and graphics are part of the generated video. Use Edit generated captions & effects to change them. Added text is independent.":"Choose a phrase to edit it. Drag its edges on the timeline to change its timing."}</p>
+        <p>{d.generated&&!d.separated?"This preview includes the original effects.":"Choose a phrase to edit it. Drag its edges on the timeline to change its timing."}</p>
         {!clip.settings?.studio&&<Link to={"/clips/"+clip.id+"/editor/automatic"}>Automatic effects &amp; narration ↗</Link>}
       </aside>
       <main>
@@ -356,7 +370,8 @@ function Workspace({clip,data}:{clip:Clip;data:Data}){
               const fade=l.animation==="none"?1:clamp(Math.min(time-l.a,l.b-time)/.08,0,1)
               return <div key={i} className={"overlay "+(i===index&&!playing?"selected":"")} style={{
                 left:l.x+"%",top:(l.y+(l.animation==="rise"?2*clamp(1-(time-l.a)/.18,0,1):0))+"%",fontSize:l.size+"cqw",
-                fontFamily:face(l.font),color:l.color,opacity:playing?fade:1,zIndex:l.kind==="title"?3:2
+                fontFamily:face(l.font),color:l.color,opacity:playing?fade:1,zIndex:l.kind==="title"?3:2,
+                transform:"translate(-50%,-50%)"+(l.animation==="wipe"?" scaleX("+clamp((time-l.a)/.23,.01,1)+")":l.animation==="snap"?" scale("+(.88+.12*clamp((time-l.a)/.14,0,1))+")":"")
               }} onPointerDown={e=>{
                 clearMedia();select(i);const rect=stage.current!.getBoundingClientRect()
                 const snap=(v:number)=>Math.abs(v-50)<1?50:clamp(v,1,99)
@@ -396,7 +411,7 @@ function Workspace({clip,data}:{clip:Clip;data:Data}){
           <label>Size · {selected.size.toFixed(1)}%<input type="range" min="1" max="22" step=".1" value={selected.size} onChange={e=>layer(index,{size:+e.target.value})}/></label>
           <div className="row"><input aria-label="Text color" type="color" value={selected.color} onChange={e=>layer(index,{color:e.target.value})}/>
             <button onClick={()=>layer(index,{x:50,y:50})}>Center</button><button onClick={()=>layer(index,{x:50,y:72})}>Lower</button></div>
-          <label>Entrance<select value={selected.animation} onChange={e=>layer(index,{animation:e.target.value as Layer["animation"]})}><option value="none">Cut</option><option value="fade">Fade</option><option value="rise">Rise</option></select></label>
+          <label>Entrance<select value={selected.animation} onChange={e=>layer(index,{animation:e.target.value as Layer["animation"]})}><option value="none">Cut</option><option value="fade">Fade</option><option value="rise">Rise</option><option value="snap">Snap</option><option value="wipe">Expand</option></select></label>
           <button className="wide" onClick={()=>commit({...d,layers:d.layers.map(l=>l.kind===selected.kind?{...l,...textStyle}:l)})}>Apply style to all {selected.kind}s</button>
           <div className="row"><button onClick={()=>{const value=JSON.stringify(textStyle);localStorage.setItem("studio-style",value);saveTemplate(value);notify("Style saved in this browser")}}>Save style</button>
             <button disabled={!template} onClick={()=>{const style=JSON.parse(template);if(![...builtins,...fonts].some(f=>f.id===style.font)){notify("Import this style’s font in this project first");return}layer(index,style)}}>Use style</button></div>

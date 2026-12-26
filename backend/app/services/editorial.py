@@ -70,11 +70,13 @@ def timed_phrases(words,compact):
         yield {"start":g[0][0],"end":end,"words":g}
 
 
-def compose(segments, start, options, stamp):
+def compose(segments, start, options, stamp, capture=None):
     events = []
     serif = "Bodoni MT" if (Path(os.getenv("WINDIR","C:/Windows"))/"Fonts/BOD_R.TTF").exists() else "Times New Roman"
     def draw(a,b,tags,body,layer=1):
         if b-a>.03:
+            if capture:
+                capture(a,b,tags,body)
             events.append(f"Dialogue: {layer},{stamp(a)},{stamp(b)},Default,,0,0,0,,{{{tags}}}{body}\n")
 
     if options.get("inset"):

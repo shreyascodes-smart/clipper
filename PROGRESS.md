@@ -1,5 +1,13 @@
 # Foundation progress
 
+## Before Phase 4 · Moment selection and editable generated tracks
+
+Automatic ranking now scores opening context and closing insight, demotes a pause before a reversal and penalizes continuing after an earlier payoff. Reviewed candidate text from the first 3,200 words of a real interview. Added filters for dependent openings seen during review. Human review of newly rendered reference comparisons remains open.
+
+Studio offers Separate captions & motion. The original and layered drafts have separate keys. Verified an isolated API upload, render, draft save and reload with the original preserved. The studio check rendered a changed caption, moved gold accent and camera keys with an empty scratch directory. The frontend build and 14 focused tests passed. Browser interactions and live YouTube failure cleanup remain unverified.
+
+Render scratch files are removed on exit. Downloads use a per-job temporary directory through retries. Five abandoned partial downloads and 51 completed-render ASS scripts were removed locally. Existing media and SRT exports were retained.
+
 ## Generated timeline and dark podcast shots
 
 Generated clips open on a pinned version of their actual export. Clean edits remain available separately. Timeline overlays are editable, while caption and motion revisions create a new base. Verified identical file hashes for an existing clip and the timeline base. Added local tile-change detection and continuity between close-ups and shared angles on black sets. The Cinema inset look uses rounded framing and layered captions. Reviewed sampled source and output frames, including the 14.26 second switch to a two-person angle. Speaker identification remains approximate, especially with a single off-camera voice or listener-only shots.

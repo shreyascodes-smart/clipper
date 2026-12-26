@@ -116,12 +116,20 @@ def _eval_fps(rate: str) -> float:
 
 
 def download_youtube(url: str, dest_dir: Path, report=None, resolution=1080) -> Dict[str, Any]:
+    # Keep partial streams through retries, then discard this job's scratch area.
+    import tempfile
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dest_dir) as work:
+        return _download_youtube(url, dest_dir, report, resolution, work)
+
+
+def _download_youtube(url, dest_dir, report, resolution, work):
     """Download via yt-dlp with exponential-backoff retries and optimized settings."""
     import json
     import time
 
     dest_dir.mkdir(parents=True, exist_ok=True)
-    out_tmpl = str(dest_dir / "%(id)s.%(ext)s")
+    out_tmpl = "%(id)s.%(ext)s"
     
     height = str(resolution) if resolution in (720,1080,1440) else "1080"
     cmd = [
@@ -140,6 +148,7 @@ def download_youtube(url: str, dest_dir: Path, report=None, resolution=1080) -> 
         "--progress", "--progress-delta", "1",
         "--progress-template", "download:CLIP %(progress._percent_str)s|%(progress._eta_str)s|%(progress.speed)s",
         "--newline",  # Progress on new lines for better parsing
+        "-P", str(dest_dir.resolve()), "-P", "temp:"+str(Path(work).resolve()),
         "-o", out_tmpl,
         url,
     ]

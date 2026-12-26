@@ -42,8 +42,8 @@ class Layer(BaseModel):
     y: float = Field(ge=0,le=100)
     size: float = Field(ge=1,le=22)
     color: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
-    font: str = Field(pattern=r"^(book|modern|classic|[a-f0-9]{32})$")
-    animation: Literal["none","fade","rise"] = "fade"
+    font: str = Field(pattern=r"^(book|modern|classic|condensed|franklin|bodoni|heavy|grotesk|italic|hindi|[a-f0-9]{32})$")
+    animation: Literal["none","fade","rise","snap","wipe"] = "fade"
 
 
 class Media(BaseModel):
@@ -67,6 +67,7 @@ class Media(BaseModel):
 
 
 class Edit(BaseModel):
+    separated: bool = False
     generated: str = Field(default="",pattern=r"^([a-f0-9]{32})?$")
     media: list[Media] = Field(default_factory=list,max_length=16)
     master: float = Field(default=1,ge=0,le=1)
@@ -174,7 +175,8 @@ def font_info(path):
 
 
 def write_ass(edit,folder,path,w,h):
-    fonts = {"book":"Baskerville Old Face","modern":"Gill Sans MT","classic":"Garamond"}
+    from .looks import FONTS
+    fonts = {key:v[0] for key,v in FONTS.items()}
     lines = [f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {w}
@@ -195,7 +197,9 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
         color = c[5:7]+c[3:5]+c[1:3]
         pos = rf"\move({x},{y+round(.02*h)},{x},{y},0,180)" if row.animation=="rise" else rf"\pos({x},{y})"
         fade = "" if row.animation=="none" else r"\fad(80,80)"
-        tags = rf"{{\an5{pos}\fn{fonts[row.font]}\fs{row.size*w/100:.2f}\c&H{color}&{fade}}}"
+        scale = {"snap":r"\fscx88\fscy88\t(0,140,\fscx100\fscy100)",
+                 "wipe":r"\fscx1\t(0,230,\fscx100)"}.get(row.animation,"")
+        tags = rf"{{\an5{pos}\fn{fonts[row.font]}\fs{row.size*w/100:.2f}\c&H{color}&{fade}{scale}}}"
         text = re.sub(r"[{}\\\r]","",row.text).replace("\n",r"\N")
         lines.append(f"Dialogue: {int(row.kind=='title')},{_fmt_ass_time(row.a)},{_fmt_ass_time(row.b)},Default,,0,0,0,,{tags}{text}\n")
     path.write_text("".join(lines),encoding="utf8")

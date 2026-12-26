@@ -63,10 +63,16 @@ async def studio_source(clip_id):
 
 
 @router.get("/clips/{clip_id}/studio")
-async def open_studio(clip_id:str, raw:bool=False):
+async def open_studio(clip_id:str, raw:bool=False, layers:bool=False):
     clip,source,dirs = await studio_source(clip_id)
     timeline=bool((clip.settings or {}).get("studio"))
     generated=None if raw or timeline else await asyncio.to_thread(studio.generated_base,clip,dirs)
+    if layers and generated:
+        from app.services.layered import prepare
+        try:
+            generated=await asyncio.to_thread(prepare,clip,source,dirs,generated)
+        except ValueError as error:
+            raise HTTPException(422,str(error)) from error
     suffix=f".{generated.generated}" if generated else ""
     draft = dirs["metadata"]/f"{clip.id}{suffix}.timeline.json"
     original = generated or await asyncio.to_thread(studio.initial,clip,dirs["base"])

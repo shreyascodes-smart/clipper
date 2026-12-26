@@ -187,11 +187,21 @@ def generate_candidates(
     promo = re.compile(r"\b(sponsored by|use (my|our) code|link in the description|subscribe to|like and subscribe|thanks for watching|welcome back to)\b",re.I)
     weak_end = re.compile(r"^(?:yeah|yes|okay|right|exactly|correct|absolutely|i (?:agree|know)|you know|thank you|that's (?:it|right)|हां|हाँ)[.!। ]*$",re.I)
     insight = re.compile(r"\b(more than|less than|rather than|instead of|realized|learned|taught|changed|only way|that's (?:why|how)|difference between|what matters|never|unless|without|इसलिए|सीखा|कभी)\b",re.I)
+    setup = re.compile(r"\b(?:here(?:'s| is) (?:why|how|the (?:thing|reason|problem))|let me (?:explain|tell you)|the (?:reason|answer|problem) is|what happened next|there are (?:two|three|four) (?:things|reasons)|first of all|for example|you know what i mean|and then|is going to|used to|have to|going to|which is|was that|मतलब|जैसे कि)[.!। ]*$",re.I)
+    bridge = re.compile(r"^(?:but (?:then|the|what|i|you)|until|except|instead|that's (?:why|how)|which (?:is|means)|the point is|so i (?:realized|learned)|लेकिन|इसलिए)\b",re.I)
     cands = []
     for i,first in enumerate(sentences):
         previous = sentences[i-1]["end"] if i else 0
         start = max(0,first["start"]-min(.09,max(0,first["start"]-previous)*.4))
         opening = first["text"]
+        if style in ("auto","podcast") and re.match(
+                r"^(?:excuse me|sorry|pardon me|you can (?:also )?do other things|the other (?:thing|one)|as (?:i|we) said|and so on)\b",opening,re.I):
+            continue
+        if style in ("podcast","auto") and i and (
+                re.match(r"^(?:in fact,? |so,? |and |but )?(?:if you do (?:that|this)|that person|this (?:one|behavior)|as i (?:said|mentioned)|it also turns out|that's (?:what|how|why)|in other words)\b",opening,re.I)
+                or (sentences[i-1]["text"].endswith((",","—",":")) and first["start"]-previous<.6)
+                or (opening.endswith(",") and opening[:1].islower())):
+            continue
         imperative = bool(commands.search(opening))
         question = opening.endswith(("?", "？"))
         tokens_open = re.findall(r"[\w']+",opening.casefold())
@@ -226,6 +236,13 @@ def generate_candidates(
             if dur<min_duration-.001 or nwords<4:
                 continue
             tail = parts[-1].strip()
+            if setup.search(tail) or (question and (j==i or nwords-first["word_count"]<4)):
+                continue
+            if re.search(r"\b(?:we(?:'ll| will) (?:get to|talk about)|i'll (?:explain|describe)|so on and so forth|in a moment|later on)\b",tail,re.I):
+                continue
+            fragment = re.match(r"^it (?:also )?turns out (?:this|that)\b",tail,re.I)
+            if fragment and "," in tail and not re.search(r"\b(?:is|are|can|will|has|have|does|makes|helps|leads|was|were)\b",tail[fragment.end():],re.I):
+                continue
             pause = sentences[j+1]["start"]-end if j+1<len(sentences) else .45
             closed = tail.endswith((".","!","।")) and not tail.endswith("...")
             if tail.endswith(("?","？",",","...","…",":","-","—")) or (not closed and pause<.55):
@@ -304,6 +321,37 @@ def generate_candidates(
 
     from .moments import rerank
     rerank(cands, sentences, focus.strip())
+    # Compare alternative endings of the same opening after semantic scoring.
+    # A pause before the reversal is often the most tempting false ending.
+    best_close = {}
+    for c in cands:
+        i,j = c["source_sentence_index"],c["last_sentence"]
+        f = c["factor_scores"]
+        hook = c["hook"]
+        question = hook.endswith(("?","？"))
+        strong = (c["exchange"] or commands.search(hook) or cues.search(hook)
+                  or insight.search(hook) or re.search(r"\b(?:lost|failed|cost me|no one|nobody|best way|biggest mistake|most important)\b",hook,re.I))
+        dependent = weak.search(hook) or re.match(r"^(?:he|she|they|it|this|these|those) (?:was|is|were|did|said|does)\b",hook,re.I)
+        opening = 8*bool(strong) - 13*bool(dependent) - 7*(len(hook.split())>24)
+        if re.match(r"^the (?:best|easiest|fastest|only) way to\b",hook,re.I):
+            opening += 8
+        if c["exchange"] and f.get("Answer relevance",30)>=25:
+            opening += 5
+        if question and not c["exchange"] and not strong:
+            opening -= 6
+        following = sentences[j+1] if j+1<len(sentences) else None
+        reversal = bool(following and following["start"]-sentences[j]["end"]<1.3
+                        and bridge.search(following["text"]))
+        close = (f["Closing insight"]*.10 + f.get("Closing relevance",0)*.12
+                 + 4*f["ending"] - 17*reversal)
+        earlier = best_close.get(i,0)
+        best_close[i] = max(earlier,close)
+        adjustment = opening + close - 6 - 1.4*max(0,earlier-close)
+        f.update({"Opening strength":max(0,50+opening*5),"Ending strength":min(100,max(0,round(close*4)))})
+        c["score"] = round(max(0,c["score"]+min(0,adjustment) +
+                               min(38,max(0,adjustment))*(100-c["score"])/40),1)
+        if opening>0 and close>=10:
+            c["explanation"] += " · strong hook and closing thought"
     if style in ("auto","podcast"):
         verify_exchanges(cands,sentences,samples,min(32,max(12,max_candidates*2)))
     for c in cands:

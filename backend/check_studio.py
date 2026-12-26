@@ -38,6 +38,23 @@ def check(root):
     result=replay
     assert decode("-vframes","1","-vf","crop=2:2","-pix_fmt","rgb24","-f","rawvideo")[0]>200
     print("Verified generated base survives timeline export")
+    from app.services.layered import prepare
+    clip.start_time,clip.end_time,clip.width,clip.height,clip.fps=0,3,720,1280,30
+    clip.settings=dict(looks="gold",reframe_mode="center",edited_words=[
+        dict(word=w,start=i*.45,end=i*.45+.4) for i,w in enumerate("Discipline starts with one small step.".split())])
+    dirs=studio.ensure_project_dirs("check")
+    draft=prepare(clip,source,dirs,pinned)
+    assert draft.separated and draft.scenes[0].keys
+    graphic=next(l for l in draft.layers if l.kind=="title")
+    caption=next(l for l in draft.layers if l.kind=="caption")
+    caption.text="Changed"
+    assert graphic.animation=="wipe" and graphic.text!="Changed"
+    graphic.x=35
+    restored=studio.Edit.model_validate_json(draft.model_dump_json())
+    export=studio.render(restored,"check","layers",source,0,3,720,1280,30,lambda *args:None,lambda:False)
+    assert export.ok,export.error
+    assert not list(dirs["tmp"].iterdir())
+    print("Verified separate captions, graphics, zoom keys and scratch cleanup")
     print("Verified 1440p overlay, two camera keys and solo audio")
 
 

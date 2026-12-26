@@ -4,6 +4,14 @@ This document is the “sit beside the next developer” guide for this project.
 
 ## 1. What this project is
 
+### Before Phase 4
+
+Use a new analysis or recut to apply the hook and closing-thought rules in `backend/app/services/segmentation.py`. They run alongside semantic scoring in `moments.py`. They cannot repair transcription errors or guarantee a satisfying answer.
+
+In Studio, **Separate captions & motion** opens `?layers=true`. The first request uses `layered.py` to render a clean speaker-framed copy, then uses editorial drawing cues, titles and zoom keys to build a new draft. The exact generated cut stays available. The layered draft starts from generation settings, so open it before adding your own overlays. Masks become foreground titles, decorative lines use text glyphs, and some animated lettering, karaoke and camera easing are approximations. Each opened version caches one clean MP4 under previews for reliable edits and export. Keep pinned media, drafts, transcripts and mono audio used for recuts. Export paths can be hard links sharing storage. Render scratch and download fragments are disposable after the job finishes.
+
+Run `backend/smoke.py` and `backend/check_studio.py` from the backend directory using the repository virtual environment to verify separate drafts and rendered layers.
+
 Clippers is a local-first Windows application for turning long podcast/interview videos into polished vertical clips. The creative rule is simple: keep the real speaker as the hero. Use original footage, restrained cinematic reframing, readable premium typography, and captions that support the answer instead of turning every frame into a template.
 
 The repository is at `D:\clippers tool`. The frontend is React/Vite and the backend is FastAPI/Python. Media, project state, generated clips, and exports live under the repository’s `data` directory so the app can work without sending private recordings to a hosted service.
