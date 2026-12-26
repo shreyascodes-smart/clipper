@@ -1,0 +1,99 @@
+# Clippers — Friendly Project Handoff
+
+This document is the “sit beside the next developer” guide for this project. It explains what the app is, why the important choices were made, where the code lives, how to run it, what is finished, and what should happen next.
+
+## 1. What this project is
+
+Clippers is a local-first Windows application for turning long podcast/interview videos into polished vertical clips. The creative rule is simple: keep the real speaker as the hero. Use original footage, restrained cinematic reframing, readable premium typography, and captions that support the answer instead of turning every frame into a template.
+
+The repository is at `D:\clippers tool`. The frontend is React/Vite and the backend is FastAPI/Python. Media, project state, generated clips, and exports live under the repository’s `data` directory so the app can work without sending private recordings to a hosted service.
+
+## 2. Run it on Windows
+
+From PowerShell:
+
+```powershell
+cd 'D:\clippers tool'
+python launch.py
+```
+
+Open:
+
+- Frontend: http://127.0.0.1:5173/
+- Backend health: http://127.0.0.1:8000/health
+
+Useful checks:
+
+```powershell
+cd 'D:\clippers tool\backend'
+python -m pytest -q test_looks.py test_dialogue.py test_depth.py test_editorial.py
+python check_studio.py
+cd '..\frontend'
+npm run build
+```
+
+Do not run a huge test loop after every visual tweak. Run the smallest relevant check, then one smoke/build check before committing.
+
+## 3. How a project flows
+
+1. A user creates a project from a local video or YouTube URL.
+2. The backend ingests the source and stores metadata/transcript data under `data/projects/<project-id>`.
+3. Transcription, dialogue analysis, key-moment ranking, speaker analysis, and render preparation produce candidate clips.
+4. A generated clip is exported into `data/exports/<project-name>/` using a descriptive, collision-safe filename and matching `.srt` when captions exist.
+5. The timeline editor opens the generated export as its visual base. This is intentional: the editor must show exactly what the viewer saw in the generated clip. A separate “source draft” remains available when someone wants to rebuild from the raw source.
+
+## 4. Important architecture
+
+### Backend
+
+- `backend/app/main.py` — FastAPI application and route registration.
+- `backend/app/api/` — project, clip, render, and editor endpoints.
+- `backend/app/services/editorial.py` — moment scoring, dialogue boundaries, and editorial selection.
+- `backend/app/services/speaker.py` — active-speaker/face continuity and speaker-first camera decisions.
+- `backend/app/services/looks.py` — named visual looks and style options, including Cinema inset.
+- `backend/app/services/depth.py` — cinematic zoom/keyframe depth decisions.
+- `backend/app/services/rendering.py` — ffmpeg composition, captions, reframing, quality and export settings.
+- `backend/app/services/studio.py` — timeline state, generated-base pinning, previews, and edit renders.
+- `backend/app/models/` — persisted project, clip, edit, and render data models.
+
+### Frontend
+
+- `frontend/src/` contains the React app and route screens.
+- The Studio timeline has two deliberate modes: generated clip editing (faithful to the exported result) and raw/source editing (a rebuild from source).
+- `GeneratedControls` lets the user adjust generated words, camera zoom/depth, and render a new generated base.
+- The timeline supports caption/media lanes, preview, keyframe controls, audio controls, look selection, and export settings.
+
+## 5. What has been completed
+
+- Foundation and local project workflow.
+- Phase 1 analysis/transcription/ranking/render pipeline.
+- Phase 2A/2B/2C performance, motion-graphics foundations, original-footage rule, and faster download/render paths.
+- Phase 3 professional timeline editor, live preview, custom typography hooks, draggable caption editing, and project-aware exports.
+- Phase 3.5A speaker-first framing, face/lip continuity, stronger key-moment boundaries, and prevention of clips ending mid-word.
+- Phase 3.5B multiple premium looks, style previews, selectable variants, restrained typography, cinematic zooms, and Cinema inset treatment.
+- Phase 3.5C multi-layer timeline composition, audio mixer state, keyframe easing, 1440p export path, and faster encoder options.
+- Export organization: every project receives its own folder; filenames are descriptive and collision-safe rather than repeated generic names.
+- Generated timeline fidelity: opening a generated clip now pins the actual generated MP4 and exposes a source-draft link instead of silently showing a different composition.
+
+## 6. Creative decisions to preserve
+
+- Speaker framing comes first. Do not crop the speaker in half or replace the subject with unrelated stock footage.
+- Use original footage only for B-roll/motion treatment unless the user explicitly changes that rule.
+- Select complete thoughts, including the question/answer setup when it improves the moment. Never cut through a word.
+- Typography should feel editorial and premium: use a style only when it improves comprehension or hook strength; do not put giant text behind the speaker on every frame.
+- Generated output and the generated timeline must match. Source editing is an explicit alternate mode.
+- Visual polish should remain natural: modest push-ins, face-aware reframing, clean captions, and audio clarity beat noisy transitions.
+
+## 7. Known limitations
+
+Local Whisper/CPU transcription can be slow on very long videos; GPU acceleration and batching are the next performance frontier. Face/speaker detection is heuristic and can need manual correction in difficult multi-person shots. Motion graphics are intentionally restrained rather than a full After Effects replacement. Remote YouTube speed still depends on the source/CDN and available downloader configuration.
+
+## 8. Recommended next work (Phase 4)
+
+Priorities should be: a reliable GPU worker/queue with parallel safe jobs; richer active-speaker selection for multi-person conversations; a polished keyframe/timeline UX with undo/redo; font management and licensed premium font presets; render progress/cancellation recovery; and a small visual regression set built from the supplied reference clips. Keep the original-footage rule and generated-base fidelity while doing this.
+
+## 9. Guidance for the next AI or developer
+
+Start by reading `README.md`, `PROGRESS.md`, `ROADMAP.md`, `ARCHITECTURE.md`, this file, and the current git log. Inspect the supplied reference clips before changing editorial behaviour. Preserve existing user data under `data`; do not delete exports or reset the repository to solve a visual issue. Make focused patches, run focused tests, run one build/smoke check, update the documentation, and commit only the requested work. If a visual result is wrong, reproduce it with the real project/clip and explain the decision before broad refactoring.
+
+The current branch is `main`. GitHub is the source-of-truth for code history; this handoff file is the source-of-truth for project intent and operational context.

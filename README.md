@@ -49,3 +49,7 @@ Scores are editing heuristics. Check caption accuracy, cropping and context befo
 ## License
 
 MIT
+# Project handoff
+
+For a friendly, detailed guide to the architecture, completed phases, creative rules, run commands, known limits, and next priorities, read [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md).
+
