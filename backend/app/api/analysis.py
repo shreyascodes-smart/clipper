@@ -48,7 +48,8 @@ async def start_analysis(project_id: str, req: Optional[SegmentRequest] = None):
 async def recut(project_id: str, style: str, focus: str = Body("",embed=True,max_length=300), finish: str = "speaker-cut",
                 depth: str = "off", zoom: str = "off", layout: str = "center",
                 typeface: str = "condensed", interpolation: str = "off",
-                count: Optional[int] = Query(None,ge=1,le=20)):
+                count: Optional[int] = Query(None,ge=1,le=20),
+                looks: str = "", graphic: str = "match", variants: bool = False):
     if style not in {"auto","impact","story","classic","podcast"}:
         raise HTTPException(400,"Unknown editing style")
     async with analysis_lock:
@@ -61,6 +62,7 @@ async def recut(project_id: str, style: str, focus: str = Body("",embed=True,max
                 raise HTTPException(409,"Wait for the current batch to finish")
         job = await job_manager.create(uuid.uuid4().hex,"ANALYZE",project_id=project_id,
             result={"recut":style,"focus":focus,"finish":finish,"depth":depth,"zoom":zoom,
+                    "looks":looks,"graphic":graphic,"variants":variants,
                     "layout":layout,"typeface":typeface,"interpolation":interpolation,
                     **({"count":count} if count else {})})
         return {"job_id":job.id}
@@ -147,6 +149,8 @@ async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[Segm
             for c in candidates:
                 import hashlib
                 identity = ("3.5A",options.get("finish"),c["explanation"])
+                if options.get("looks"):
+                    identity += tuple(options.get(k) for k in ("looks","graphic","variants"))
                 identity += tuple(options.get(k) for k in ("layout","typeface","interpolation"))
                 if options.get("depth","off")!="off" or options.get("zoom","off")!="off":
                     identity += (options.get("depth"),options.get("zoom"))
@@ -187,6 +191,7 @@ async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[Segm
         long = short * 16 // 9
         width, height = {"9:16": (short,long), "16:9": (long,short), "1:1": (short,short)}[options.get("aspect","9:16")]
         await create_clips_batch(BatchCreate(project_id=project_id, candidate_ids=ids[:count],
+            looks=options.get("looks",""),graphic=options.get("graphic","match"),variants=options.get("variants",False),
             finish=options.get("finish","natural"),
             depth=options.get("depth","off"),zoom=options.get("zoom","off"),
             layout=options.get("layout","preset"),typeface=options.get("typeface","book"),

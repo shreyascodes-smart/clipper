@@ -15,6 +15,7 @@ const MODES = ["impact","story","auto", "center", "face", "custom", "dynamic", "
 export default function ClipEditorPage() {
   const { id } = useParams();
   const [clip, setClip] = useState<any>(null);
+  const [source,setSource]=useState("");
   const [settings, setSettings] = useState<any>({
     width: 1080, height: 1920, fps: 30, reframe_mode: "auto",
     caption_style: "clean-minimal", burn_captions: true,
@@ -61,6 +62,9 @@ export default function ClipEditorPage() {
   async function load() {
     const c = await api.getClip(id!);
     setClip(c);
+    api.getProject(c.project_id).then(p=>{
+      if(p.source_path)setSource("/api/data/projects/"+c.project_id+"/source/"+encodeURIComponent(p.source_path.replaceAll("\\","/").split("/").pop()||""));
+    }).catch(()=>setSource(""));
     setSettings({width:c.width,height:c.height,fps:c.fps,caption_style:"clean-minimal",reframe_mode:"auto",...c.settings});
     setSample(c.settings?.narration||"");
     setTrimStart(c.start_time || 0);
@@ -526,7 +530,9 @@ export default function ClipEditorPage() {
                   <option value="editorial">Editorial</option><option value="motion">Kinetic</option><option value="natural">Natural</option><option value="off">Original look</option>
                 </select>
               </label>
-              <MotionControls editor value={{layout:settings.layout||"preset",typeface:settings.typeface||"book",interpolation:settings.interpolation||(settings.fps===60?"fast":"off"),depth:settings.depth||"off",zoom:settings.zoom||"off",accent_word:settings.accent_word}} onChange={motion=>setSettings({...settings,...motion,fps:motion.interpolation==="off"?30:60})}/>
+              <MotionControls editor src={source} start={trimStart} duration={trimEnd-trimStart} emphasis={settings.emphasis} words={draft} captions={settings.burn_captions}
+                value={{looks:settings.looks||"auto",graphic:settings.graphic||"still",variants:"false",layout:settings.layout||"preset",typeface:settings.typeface||"book",interpolation:settings.interpolation||(settings.fps===60?"fast":"off"),depth:settings.depth||"off",zoom:settings.zoom||"off",accent_word:settings.accent_word}}
+                onChange={motion=>setSettings({...settings,...motion,look_name:undefined,fps:motion.interpolation==="off"?30:60})}/>
               <div className="font-semibold my-3">Caption style</div>
               <div className="grid gap-2 grid-cols-3">
                 {STYLES.map((s) => (

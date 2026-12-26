@@ -47,6 +47,9 @@ async def create_project(
     style: str = Form("auto"),
     focus: str = Form("", max_length=300),
     finish: str = Form("natural"),
+    looks: str = Form("",max_length=100),
+    graphic: str = Form("match"),
+    variants: bool = Form(False),
     depth: str = Form("off"),
     zoom: str = Form("off"),
     layout: str = Form("preset"),
@@ -113,7 +116,7 @@ async def create_project(
     job_id = unique_id()
     await _jm.create(
         job_id, "INGEST", project_id=project_id,
-        result={"source_path": saved_source_path, "options": {"layout":layout,"typeface":typeface,"interpolation":interpolation,"depth":depth,"zoom":zoom,"focus":focus,"finish":finish,"fast": fast, "auto_device": auto_device, "style": style, "duration": duration, "language": language, "model": model, "count": count, "resolution": resolution,
+        result={"source_path": saved_source_path, "options": {"looks":looks,"graphic":graphic,"variants":variants,"layout":layout,"typeface":typeface,"interpolation":interpolation,"depth":depth,"zoom":zoom,"focus":focus,"finish":finish,"fast": fast, "auto_device": auto_device, "style": style, "duration": duration, "language": language, "model": model, "count": count, "resolution": resolution,
                 "aspect": aspect, "captions": captions, "intro": intro}},
     )
     return {"id": project_id, "name": name, "status": "ingesting", "job_started": True, "job_id": job_id}

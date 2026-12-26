@@ -3,18 +3,22 @@ import re
 from pathlib import Path
 import os
 from functools import lru_cache
+from .looks import FONTS
 
 
-@lru_cache(maxsize=8)
+@lru_cache(maxsize=16)
 def typeface(key):
     from PIL import ImageFont
-    filename = {"book":"BASKVILL.TTF","classic":"GARABD.TTF","modern":"GIL_____.TTF",
-                "condensed":"impact.ttf","hindi":"Nirmala.ttf"}.get(key,"BASKVILL.TTF")
+    filename = FONTS.get(key,FONTS["book"])[1]
     try:
         face = ImageFont.truetype(filename,100)
-        return face.getname()[0],face
+        return FONTS.get(key,FONTS["book"])[0],face
     except OSError:
-        return "Georgia",None
+        try:
+            face = ImageFont.truetype("DejaVuSans-Bold.ttf",100)
+            return face.getname()[0],face
+        except OSError:
+            return "Arial",None
 
 
 def phrases(words, compact=False):
@@ -57,6 +61,15 @@ def display_words(words):
     return words
 
 
+def timed_phrases(words,compact):
+    groups = list(phrases(display_words(words),compact))
+    for i,g in enumerate(groups):
+        end = g[-1][1]+.16
+        if i+1<len(groups):
+            end = min(end,groups[i+1][0][0])
+        yield {"start":g[0][0],"end":end,"words":g}
+
+
 def compose(segments, start, options, stamp):
     events = []
     serif = "Bodoni MT" if (Path(os.getenv("WINDIR","C:/Windows"))/"Fonts/BOD_R.TTF").exists() else "Times New Roman"
@@ -86,26 +99,67 @@ def compose(segments, start, options, stamp):
         y = 960 if layout!="lower" else (1230 if options.get("inset") else 1430)
         # Repair an omitted infinitive only in display copy, never in saved words.
         clean = options.get("finish")=="speaker-cut"
-        groups = list(phrases(display_words(words),clean))
-        for i,g in enumerate(groups):
+        graphic = options.get("graphic")
+        for group in timed_phrases(words,clean or bool(graphic)):
+            g = group["words"]
             text = " ".join(w[2] for w in g)
             text = re.sub(r"\s+([.,!?।])",r"\1",text).replace(" -","-").replace(" '","’")
             key = "hindi" if re.search("[\u0900-\u097f]",text) else options.get("typeface","book")
             name,face = typeface(key)
-            if key=="condensed":
+            caps = key in ("condensed","heavy","franklin")
+            if caps:
                 text = text.upper()
             length = face.getlength(text) if face else len(text)*65
-            size = min(84 if key!="modern" else 73,int(89200/max(1,length)))
-            if key=="condensed":
-                size = min(102,int(84000/max(1,length)))
-            a = g[0][0]
-            b = min(g[-1][1]+.16,groups[i+1][0][0] if i+1<len(groups) else g[-1][1]+.16)
+            size = min(FONTS.get(key,FONTS["book"])[2],max(1,int(84000/max(1,length))))
+            a,b = group["start"],group["end"]
             tags = (rf"\an5\q2\fn{name}\fs{size}\b{int(key=='classic')}\i0\c&HEDF5FA&"
                     rf"\3c&H181818&\3a&H90&\4a&H50&\bord1\shad2\blur0.5"
                     rf"\move(540,{y+9},540,{y},0,150)\fad(55,58)")
             if clean:
                 tags = (rf"\an5\q2\fn{name}\fs{size}\b{int(key=='classic')}\i0\c&HFFFFFF&"
                         rf"\pos(540,{y})\3c&H101010&\3a&H55&\4a&H44&\bord2\shad3")
+            if graphic:
+                # All geometry uses the same 1080x1920 design grid as the mask.
+                tint = options.get("tint") or "#FFDA68"
+                if not re.fullmatch("#[A-Fa-f0-9]{6}",tint):
+                    tint = "#FFDA68"
+                ink = "&H"+tint[5:7]+tint[3:5]+tint[1:3]+"&"
+                white = "&HFFFFFF&"
+                color = white if graphic=="track" else ink
+                bold = int(key in ("bodoni","classic"))
+                tags = (rf"\an5\q2\fn{name}\fs{size}\b{bold}\i{int(key=='italic')}\c{color}"
+                        r"\3c&H0B0B0B&\3a&H60&\4a&H40&\bord1.8\shad2\blur0.5")
+                ms = min(280,max(50,round((b-a)*450)))
+                loc = rf"\pos(540,{y})"
+                if graphic=="rise":
+                    loc = rf"\move(540,{y+23},540,{y},0,{ms})\fad({ms//2},55)"
+                elif graphic=="snap":
+                    loc += rf"\fscx92\fscy92\t(0,{min(ms,140)},0.5,\fscx100\fscy100)"
+                elif graphic=="track":
+                    # Each word lights on its own timestamp, including variable pauses.
+                    if tint.upper()=="#FFFFFF":
+                        ink = "&H68DAFF&"
+                    tokens = []
+                    for wi,(t,_,word) in enumerate(g):
+                        on = max(0,round((t-a)*1000))
+                        off = round(((g[wi+1][0] if wi+1<len(g) else b)-a)*1000)
+                        tokens.append(rf"{{\c{white}\t({on},{on+35},\c{ink})\t({off},{off+35},\c{white})}}"
+                                      +(word.upper() if caps else word))
+                    text = " ".join(tokens)
+                elif graphic in ("line","frame"):
+                    half = min(425,round(length*size/200))
+                    paint = rf"\an7\p1\bord0\shad0\c{ink}\fad(30,50)"
+                    if graphic=="line":
+                        half = min(half,170)
+                        draw(a,b,paint+rf"\pos({540-half},{y+int(size*.52)})\fscx0\t(0,{ms},\fscx100)",
+                             f"m 0 0 l {2*half} 0 {2*half} 5 0 5",0)
+                    else:
+                        loc += r"\fad(85,55)"
+                        for side in (-1,1):
+                            x = 540+side*(half+18)
+                            draw(a,b,paint+rf"\move({x-side*20},{y-20},{x},{y-20},0,{ms})",
+                                 "m 0 0 l 4 0 4 40 0 40",0)
+                tags += loc
             draw(a,b,tags,text)
         return events
     quote = options.get("emphasis","").strip().split()

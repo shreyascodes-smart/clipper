@@ -1,5 +1,11 @@
 # Clipper
 
+## Preview and compare looks
+
+Open **New Project → Typography & motion**. A six-second preview plays on a local file, or on an illustrated sample until footage is available. The default **Auto** chooses from Podcast, Gold line, Portrait, Drive, Pulse and Journal using transcript cues, pace and duration. To lock a look, click its card. **Select multiple** limits Auto to the selected cards. **Export all** makes one file per selected look per moment, so three moments and two looks generate six files. Use **Best moment only** on the Analysis page for a quick comparison.
+
+Expand **Customize** to change font, motion graphic, placement, camera, behind-speaker accents or frame rate. Changing the look resets visual overrides. On transcribed sources the preview uses timed phrases and offers a jump to the final accent when available. It is a muted 9:16 design preview. Tracking, depth masks, interpolation, grading and finish-specific framing run on export. Preview crop affects only the player. Missing Windows fonts can cause substitutions.
+
 ## Speaker cuts and highlights
 
 On an existing project, open Analysis, choose **Podcast** and **Speaker cut**, then choose **Best moment only** or a batch size. Generate new cuts to apply the updated ranking and audio boundaries. Old exports keep their original trims.

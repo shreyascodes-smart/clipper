@@ -41,7 +41,9 @@ export default function AnalysisPage() {
         setError("");
         const analyze = js.find((j) => j.type === "ANALYZE");
         if (!loaded && p?.source_path && analyze?.status === "COMPLETED") {
-          const tr = await fetch(`/api/data/projects/${id}/transcripts/words.json`);
+          const root="/api/data/projects/"+id+"/transcripts/";
+          let tr=await fetch(root+"words_edited.json");
+          if(!tr.ok)tr=await fetch(root+"words.json");
           if (tr.ok) {setTranscript(await tr.json()); loaded=true;}
         }
       } catch (e) {
@@ -133,7 +135,10 @@ export default function AnalysisPage() {
       </details>
       {transcript && <div className="panel p-4 flex flex-wrap items-center gap-3">
         <input aria-label="Topic for local AI" className="w-full" value={focus} onChange={e=>setFocus(e.target.value)} maxLength={300} placeholder="Find moments about a topic, or leave blank for general highlights"/>
-        <MotionControls value={motion} onChange={setMotion}/>
+        <MotionControls value={motion} onChange={setMotion} start={moments[0]?.start_time||0}
+          duration={moments[0]?.duration||6} emphasis={moments[0]?.topic||""}
+          src={project.source_path?"/api/data/projects/"+id+"/source/"+encodeURIComponent(project.source_path.replaceAll("\\","/").split("/").pop()):undefined}
+          words={transcript.words} captions={project.manifest?.options?.captions!==false}/>
         <select aria-label="Finish" value={finish} onChange={e=>setFinish(e.target.value)}>
           <option value="speaker-cut">Speaker cut · full frame, original audio</option>
           <option value="cinema">Cinematic · music and SFX</option>
@@ -171,6 +176,7 @@ export default function AnalysisPage() {
             <div className="text-xs uppercase tracking-wide text-muted-foreground">{c.settings?.finish==="editorial"?(m?.overlap_group?.startsWith("v3-")?"Editorial draft · ":"Editorial · "):""}{m?.overlap_group?.includes("-podcast-")?"Podcast":c.settings?.caption_style||"Classic"}</div>
             {c.settings?.finish==="speaker-cut" && <span className="text-xs text-primary">Speaker cut · original audio</span>}
             {c.settings?.finish?.startsWith("cinema") && <span className="text-xs text-primary">{c.settings.finish==="cinema"?"Cinematic · music and SFX":"Cinematic · original audio"}</span>}
+            {c.settings?.look_name&&<div className="text-sm font-semibold">{c.settings.look_name} · {c.settings.graphic}</div>}
             {c.settings?.depth && <div className="text-xs text-muted-foreground">{c.settings.layout||"preset"} · {c.fps} fps · {c.settings.typeface||c.settings.depth} · {c.settings.zoom||"off"} zoom</div>}
             <h3>{c.settings?.studio?"Timeline edit · ":""}{m ? "#"+m.rank+" "+m.title : "Edited clip"}</h3>
             {m?.factor_scores?.["Audio pause"]===100 && !c.settings?.studio && c.end_time===m.end_time &&

@@ -40,12 +40,18 @@ def accents(segments, start, duration, emphasis, custom=""):
 
 
 def camera(cues, strength, fps):
-    if not cues or strength not in ("soft","punch"):
+    if not cues or strength not in ("soft","punch","glide","drift"):
         return ""
     # Perspective interpolates fractional source coordinates, avoiding crop jitter.
     peak,span = (.036,2.3) if strength=="soft" else (.074,1.45)
     z = "+".join(f"{peak}*(1+cos(PI*min(1,abs(on/{fps}-{t+.32:.3f})/{span})))/2"
                  for t,_ in cues)
+    if strength in ("glide","drift"):
+        # A single eased push into the last accent or a gentle opening reveal.
+        end = max(1.2,cues[-1][0]+.25)
+        span = min(3.4,end)
+        z = (f".022*(1-cos(PI*clip((on/{fps}-{end-span:.3f})/{span:.3f},0,1)))"
+             if strength=="glide" else f".016*(1+cos(PI*min(1,on/{fps}/4)))")
     corners = [f"{axis}*({base}{sign}({z}))" for base,sign,axis in
                [(0,"+","W"),(0,"+","H"),(1,"-","W"),(0,"+","H"),
                 (0,"+","W"),(1,"-","H"),(1,"-","W"),(1,"-","H")]]

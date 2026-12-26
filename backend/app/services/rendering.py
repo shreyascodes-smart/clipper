@@ -476,6 +476,12 @@ def render_clip(
     out_path = dirs["clips"] / f"{clip_id}.mp4"
     tmp_path = dirs["tmp"] / f"{clip_id}_tmp.mp4"
     dur = max(0.1, end - start)
+    if options.get("looks"):
+        from .looks import resolve
+        speech = " ".join(w["word"].strip() for seg in caption_segments or [] for w in seg.get("words",[]))
+        options = resolve(options,speech,dur)
+        if options.get("layout")=="behind" and options.get("depth","off")=="off":
+            options["depth"] = "serif"
 
     def _cb(pct: int, msg: str) -> None:
         if progress_cb:
@@ -504,6 +510,8 @@ def render_clip(
         vf = ""
         from .depth import accents, camera, titles, merge_titles
         cues = accents(caption_segments,start,dur,options.get("emphasis") or "",options.get("accent_word") or "")
+        if options.get("layout")=="behind" and not cues:
+            options = {**options,"layout":"center"}
         from fractions import Fraction
         try:
             source_rate = float(Fraction(video.get("avg_frame_rate","0/0"))) or fps

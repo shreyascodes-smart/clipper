@@ -1,5 +1,11 @@
 # Foundation progress
 
+## Phase 3.5B · Looks, cinematic camera moves and preview
+
+- Added six looks, transcript-based matching, manual overrides, multi-selection and per-moment export variants. The preview shares the export catalogue and timed phrase planner. Gold line pushes in and holds on the last accent. Journal uses an opening pullback. Camera movement requires an eligible accent.
+- Verified multi-selection in the New Project browser UI. Rendered and inspected Gold line and Portrait on the same podcast exchange. H.264 video and AAC audio each measured 26.500 seconds for both 1080×1920 files. Verified preview API, production build, 12 focused tests and an isolated end-to-end smoke export.
+- Browser preview approximates font metrics and animation. It uses sample captions before transcription and does not run speaker detection or depth masks. Only Gold line and Portrait received full-size visual inspection on the interview. Other looks have automated phrase and animation checks. Existing renders remain available.
+
 ## Phase 3.5A · Speaker detection and highlight selection
 
 - The default speaker cut uses anonymous two-voice clustering and eye-aligned lip motion on shared shots. The short list of interview questions gets an additional voice comparison. Voice vectors are transient. Single shots stay locked to the visible face.

@@ -5,11 +5,12 @@ import hashlib
 from pathlib import Path
 from fastapi import UploadFile
 from app.services import studio
+from app.services.looks import catalogue, resolve, shortlist, select_look
 from app.services.storage import ensure_project_dirs, atomic_write_bytes
 from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.core.config import get_settings
@@ -19,6 +20,35 @@ from app.services.jobs import job_manager
 
 router = APIRouter()
 settings = get_settings()
+
+
+@router.get("/looks")
+async def list_looks():
+    return catalogue()
+
+
+class PreviewWord(BaseModel):
+    start: float
+    end: float
+    word: str = Field(max_length=512)
+
+
+class LookPreview(BaseModel):
+    words: List[PreviewWord] = Field(max_length=600)
+    duration: float = Field(gt=0)
+    emphasis: str = Field("",max_length=1000)
+    accent_word: str = Field("",max_length=16)
+
+
+@router.post("/looks/preview")
+async def preview_plan(payload: LookPreview):
+    from app.services.editorial import timed_phrases
+    from app.services.depth import accents
+    words = [(max(0,w.start),w.end,w.word.strip()) for w in payload.words if w.word.strip()]
+    cues = accents([{"words":[w.model_dump() for w in payload.words]}],0,payload.duration,
+                   payload.emphasis,payload.accent_word)
+    return dict(groups=list(timed_phrases(words,True)),cues=cues,
+                recommended=select_look([]," ".join(w[2] for w in words),payload.duration))
 
 
 async def studio_source(clip_id):
@@ -107,6 +137,9 @@ class ClipOut(BaseModel):
 
 
 class BatchCreate(BaseModel):
+    looks: str = ""
+    graphic: str = "match"
+    variants: bool = False
     layout: str = "center"
     typeface: str = "condensed"
     interpolation: str = "off"
@@ -170,11 +203,12 @@ async def create_clips_batch(payload: BatchCreate):
         if not project:
             raise HTTPException(status_code=404, detail="Project not found")
         created = []
-        for cand_id in dict.fromkeys(payload.candidate_ids):
-            if await session.scalar(select(Clip.id).where(Clip.candidate_id == cand_id,
+        versions = shortlist(payload.looks) if payload.variants else []
+        for cand_id, choice in ((cid,k) for cid in dict.fromkeys(payload.candidate_ids)
+                                for k in (versions or [payload.looks])):
+            existing = (await session.scalars(select(Clip.settings).where(Clip.candidate_id == cand_id,
                     Clip.project_id == payload.project_id, Clip.width == payload.width,
-                    Clip.height == payload.height, Clip.status != "failed")):
-                continue
+                    Clip.height == payload.height, Clip.status != "failed"))).all()
             cand = await session.get(Candidate, cand_id)
             if not cand or cand.project_id != payload.project_id:
                 continue
@@ -188,6 +222,11 @@ async def create_clips_batch(payload: BatchCreate):
             look.update(depth=payload.depth,zoom=payload.zoom)
             rate = "fast" if payload.finish=="smooth" and payload.interpolation=="off" else payload.interpolation
             look.update(layout=payload.layout,typeface=payload.typeface,interpolation=rate)
+            if choice:
+                look = resolve({**look,"looks":choice,"graphic":payload.graphic},
+                               cand.transcript_excerpt or "",cand.duration,cand.explanation or "")
+            if existing and (not choice or any((old or {}).get("looks")==look["looks"] for old in existing)):
+                continue
             clip = Clip(
                 id=uuid.uuid4().hex,
                 project_id=payload.project_id,
