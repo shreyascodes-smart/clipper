@@ -1,5 +1,11 @@
 # Foundation progress
 
+## Phase 3.5C · Timeline compositing and audio
+
+Added independent project media lanes, a live level mixer, draggable zoom keys with five easing choices, a reusable camera preset, 1440p output and faster encoder settings. Fill framing crops before scaling. Large filter graphs use a script file.
+
+The production frontend build and isolated smoke export passed. The disposable backend/check_studio.py test rendered a 3-second 1440×2560 NVENC timeline with video, PNG, WAV, a title and two eased zoom keys. Verified the overlay color and nonzero solo audio on decode. Checked the existing podcast editor API and backend health. Long projects, browser playback of different codecs and relative export speed remain unmeasured. Browser monitoring approximates the export mix without its output limiter.
+
 ## Phase 3.5B · Looks, cinematic camera moves and preview
 
 - Added six looks, transcript-based matching, manual overrides, multi-selection and per-moment export variants. The preview shares the export catalogue and timed phrase planner. Gold line pushes in and holds on the last accent. Journal uses an opening pullback. Camera movement requires an eligible accent.

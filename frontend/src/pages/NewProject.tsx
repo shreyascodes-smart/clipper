@@ -100,7 +100,7 @@ export default function NewProjectPage() {
           <label>Decoding<select name="fast"><option value="true">Fast · batched on GPU</option><option value="false">Detailed · slower</option></select></label>
           <label>Clips <Input type="number" name="count" min="1" defaultValue="3" required /></label>
           <label>Format <select className="block bg-secondary p-2" name="aspect"><option>9:16</option><option>16:9</option><option>1:1</option></select></label>
-          <label>Resolution <select className="block bg-secondary p-2" name="resolution"><option value="1080">1080p</option><option value="720">720p</option></select></label>
+          <label>Resolution <select className="block bg-secondary p-2" name="resolution"><option value="1080">1080p</option><option value="1440">1440p</option><option value="720">720p</option></select></label>
           <label>Captions <select className="block bg-secondary p-2" name="captions" onChange={e=>setCaptions(e.target.value==="true")}><option value="true">On</option><option value="false">Off</option></select></label>
         </div>
         <p className="text-sm text-muted-foreground">For long videos use Fast. Medium requires a larger download and more processing time.</p>

@@ -18,7 +18,14 @@ from .rendering import (RenderResult, _esc_subtitles_path, _fmt_ass_time, _verif
 from .storage import ensure_project_dirs
 
 
+class Key(BaseModel):
+    t: float = Field(ge=0,le=3600)
+    z: float = Field(ge=1,le=2)
+
+
 class Scene(BaseModel):
+    keys: list[Key] = Field(default_factory=list,max_length=32)
+    ease: Literal["linear","smooth","in","out","hold"]="linear"
     a: float = Field(ge=0,le=3600)
     b: float = Field(gt=0,le=3600)
     gain: float = Field(ge=0,le=1)
@@ -39,7 +46,33 @@ class Layer(BaseModel):
     animation: Literal["none","fade","rise"] = "fade"
 
 
+class Media(BaseModel):
+    file: str = Field(pattern=r"^[a-f0-9]{32}\.(mp4|webm|mp3|m4a|wav|png|jpg|jpeg)$")
+    name: str = Field(max_length=255)
+    kind: Literal["image","video","audio"]
+    audio: bool
+    length: float = Field(gt=0,le=86400)
+    a: float = Field(ge=0)
+    b: float = Field(gt=0)
+    skip: float = Field(default=0,ge=0)
+    x: float = Field(default=50,ge=0,le=100)
+    y: float = Field(default=50,ge=0,le=100)
+    size: float = Field(default=60,ge=5,le=150)
+    opacity: float = Field(default=1,ge=0,le=1)
+    gain: float = Field(default=1,ge=0,le=1)
+    fade: float = Field(default=0,ge=0,le=10)
+    mute: bool=False
+    solo: bool=False
+    hidden: bool=False
+
+
 class Edit(BaseModel):
+    media: list[Media] = Field(default_factory=list,max_length=16)
+    master: float = Field(default=1,ge=0,le=1)
+    sourceGain: float = Field(default=1,ge=0,le=1)
+    sourceMute: bool=False
+    sourceSolo: bool=False
+    fast: bool=False
     scenes: list[Scene] = Field(min_length=1,max_length=64)
     layers: list[Layer] = Field(max_length=1200)
     framing: Literal["fill","fit","inset"]="fill"
@@ -54,6 +87,12 @@ class Edit(BaseModel):
             raise ValueError("Invalid scene duration")
         if any(l.b<=l.a or l.b>self.duration+.05 for l in self.layers):
             raise ValueError("Text outside timeline")
+        if any(m.b<=m.a or m.b>self.duration+.05 or m.skip+m.b-m.a>m.length+.05 for m in self.media):
+            raise ValueError("Media outside timeline or asset")
+        for s in self.scenes:
+            times=[s.a,*[k.t for k in s.keys],s.b]
+            if any(b<=a for a,b in zip(times,times[1:])):
+                raise ValueError("Camera keys must be ordered inside their scene")
         return self
 
 
@@ -143,6 +182,51 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
     path.write_text("".join(lines),encoding="utf8")
 
 
+def curve(s,fps):
+    points=[(s.a,s.zoom),*((k.t,k.z) for k in s.keys),(s.b,s.endZoom)]
+    expr=str(s.endZoom)
+    for (a,x),(b,y) in reversed(list(zip(points,points[1:]))):
+        p=f"clip((on/{fps}-{a-s.a})/{b-a},0,1)"
+        f={"linear":p,"smooth":f"(1-cos(PI*{p}))/2","in":f"pow({p},2)",
+           "out":f"(1-pow(1-{p},2))","hold":"0"}[s.ease]
+        expr=f"if(lt(on/{fps},{b-s.a}),{x}+({y-x})*{f},{expr})"
+    return expr
+
+
+def composite(edit,dirs,inputs,filters,w,h):
+    picture="v"
+    solo=edit.sourceSolo or any(m.audio and m.solo for m in edit.media)
+    gain=0 if edit.sourceMute or (solo and not edit.sourceSolo) else edit.sourceGain
+    filters.append(f"[a]aformat=channel_layouts=stereo,volume={gain}[main]")
+    audio=["[main]"]
+    for i,m in enumerate(edit.media):
+        n=len(edit.scenes)+i
+        duration=m.b-m.a
+        path=dirs["base"]/"media"/m.file
+        if not path.is_file():
+            raise ValueError("Missing project media")
+        if m.kind=="image":
+            inputs.extend(["-loop","1","-framerate","2"])
+        else:
+            inputs.extend(["-ss",str(m.skip)])
+        inputs.extend(["-t",str(duration),"-threads","2","-i",str(path)])
+        if m.kind!="audio" and not m.hidden:
+            width=max(2,round(w*m.size/200)*2)
+            filters.append(f"[{n}:v]scale={width}:-2,setsar=1,format=rgba,colorchannelmixer=aa={m.opacity},settb=AVTB,setpts=PTS-STARTPTS+{m.a}/TB[p{i}]")
+            filters.append(f"[{picture}][p{i}]overlay=x=W*{m.x/100}-w/2:y=H*{m.y/100}-h/2:"
+                           f"enable='between(t,{m.a},{m.b})':eof_action=repeat[stack{i}]")
+            picture=f"stack{i}"
+        if m.audio and not m.mute and (not solo or m.solo):
+            f=min(m.fade,duration/2)
+            fade=f",afade=in:d={f},afade=out:st={duration-f}:d={f}" if f else ""
+            filters.append(f"[{n}:a]asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,"
+                           f"volume={m.gain}{fade},adelay={round(m.a*1000)}:all=1[m{i}]")
+            audio.append(f"[m{i}]")
+    filters.append("".join(audio)+f"amix=inputs={len(audio)}:duration=first:normalize=0,volume={edit.master},"
+                   "alimiter=limit=0.97:level=false:latency=1[mix]")
+    return picture
+
+
 def render(edit,project_id,clip_id,source,start,end,w,h,fps,report,cancelled):
     dirs = ensure_project_dirs(project_id)
     if any(s.b>end-start+.05 for s in edit.scenes):
@@ -162,10 +246,11 @@ def render(edit,project_id,clip_id,source,start,end,w,h,fps,report,cancelled):
             if edit.framing=="fit":
                 fit = f"scale={w}:{ih}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{ih}:(ow-iw)/2:(oh-ih)/2"
             else:
-                fit = f"scale={w}:{ih}:force_original_aspect_ratio=increase,crop={w}:{ih}"
+                # Discard unused landscape pixels before upscaling to portrait.
+                fit = f"crop='min(iw,ih*{w}/{ih})':'min(ih,iw*{ih}/{w})',scale={w}:{ih}"
             zoom = ""
-            if s.zoom!=1 or s.endZoom!=1:
-                z = f"({s.zoom}+({s.endZoom-s.zoom})*min(1,on/{length*fps}))"
+            if s.keys or s.zoom!=1 or s.endZoom!=1:
+                z = curve(s,fps)
                 coords = [f"'{axis}*(0.5{sign}0.5/{z})'" for sign,axis in
                            zip("--+--+++", "WHWHWHWH")]
                 zoom = ",perspective="+":".join(coords)+":eval=frame"
@@ -173,12 +258,20 @@ def render(edit,project_id,clip_id,source,start,end,w,h,fps,report,cancelled):
             filters.append(f"[{i}:a]asetpts=PTS-STARTPTS,volume={s.gain},aresample=48000[a{i}]")
             tracks.append(f"[v{i}][a{i}]")
         filters.append("".join(tracks)+f"concat=n={len(tracks)}:v=1:a=1[v][a]")
-        filters.append(f"[v]subtitles={_esc_subtitles_path(ass)}:fontsdir={_esc_subtitles_path(fonts)}[out]")
+        picture=composite(edit,dirs,inputs,filters,w,h)
+        if edit.layers:
+            filters.append(f"[{picture}]subtitles={_esc_subtitles_path(ass)}:fontsdir={_esc_subtitles_path(fonts)}[out]")
+            picture="out"
+        script=Path(temp)/"graph.txt"
+        script.write_text(";\n".join(filters),encoding="utf8")
         encoder,opts,_ = choose_encoder()
+        if edit.fast and encoder in ("h264_nvenc","libx264"):
+            opts=list(opts)
+            opts[opts.index("-preset")+1]="p2" if encoder=="h264_nvenc" else "veryfast"
         report(35,"Encoding edited version")
         for codec,args in [(encoder,opts),("libx264",["-preset","fast","-crf","19"])]:
-            cmd = [settings.FFMPEG_BIN,"-v","error","-y",*inputs,"-filter_complex",";".join(filters),
-                   "-map","[out]","-map","[a]","-c:v",codec,*args,"-pix_fmt","yuv420p","-c:a","aac",
+            cmd = [settings.FFMPEG_BIN,"-v","error","-y",*inputs,"-filter_complex_script",str(script),
+                   "-map",f"[{picture}]","-map","[mix]","-c:v",codec,*args,"-pix_fmt","yuv420p","-c:a","aac",
                    "-movflags","+faststart",str(dest)]
             with subprocess.Popen(cmd,stderr=subprocess.PIPE) as proc:
                 while True:

@@ -123,7 +123,7 @@ def download_youtube(url: str, dest_dir: Path, report=None, resolution=1080) -> 
     dest_dir.mkdir(parents=True, exist_ok=True)
     out_tmpl = str(dest_dir / "%(id)s.%(ext)s")
     
-    height = "720" if resolution == 720 else "1080"
+    height = str(resolution) if resolution in (720,1080,1440) else "1080"
     cmd = [
         __import__("sys").executable, "-m", "yt_dlp",
         "--no-playlist", "--js-runtimes", "node",

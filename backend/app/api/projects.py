@@ -71,7 +71,7 @@ async def create_project(
         raise HTTPException(400,"Unsupported editing style")
     if language not in (None,"en","hi") or model not in (None,"tiny","base","small","medium"):
         raise HTTPException(400, "Unsupported speech model or language")
-    if resolution not in (720,1080) or aspect not in ("9:16","16:9","1:1"):
+    if resolution not in (720,1080,1440) or aspect not in ("9:16","16:9","1:1"):
         raise HTTPException(400, "Unsupported resolution or aspect ratio")
     if file and source_url:
         raise HTTPException(400, "Use one source at a time")

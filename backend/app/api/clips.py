@@ -85,6 +85,45 @@ async def save_studio(clip_id:str, edit:studio.Edit):
     return {"saved":True}
 
 
+@router.post("/clips/{clip_id}/media")
+async def import_media(clip_id:str,file:UploadFile):
+    _,_,dirs=await studio_source(clip_id)
+    name=Path(file.filename or "").name
+    ext=Path(name).suffix.lower()
+    if ext not in {".mp4",".webm",".jpg",".jpeg",".png",".wav",".m4a",".mp3"}:
+        raise HTTPException(422,"Use MP4, WebM, PNG, JPEG, WAV, M4A or MP3")
+    key=uuid.uuid4().hex+ext
+    tmp=dirs["tmp"]/key
+    try:
+        with tmp.open("wb") as out:
+            while chunk:=await file.read(1024*1024):
+                if out.tell()+len(chunk)>512*1024**2:
+                    raise HTTPException(413,"Maximum layer size is 512 MB")
+                out.write(chunk)
+        try:
+            info=await asyncio.to_thread(studio.probe,tmp)
+            streams=info["streams"]
+            audio=any(s["codec_type"]=="audio" for s in streams)
+            video=any(s["codec_type"]=="video" and not s.get("disposition",{}).get("attached_pic") for s in streams)
+            fmt=info["format"]["format_name"].split(",")
+            expected={".mp4":"mp4",".m4a":"mp4",".wav":"wav",".mp3":"mp3",".webm":"webm",
+                      ".png":"png_pipe",".jpg":"jpeg_pipe",".jpeg":"jpeg_pipe"}[ext]
+            if expected not in fmt or not (audio or video):
+                raise ValueError()
+            kind="image" if ext in (".png",".jpg",".jpeg") else "video" if video else "audio"
+            length=3600 if kind=="image" else float(info["format"]["duration"])
+            if not .1<=length<=86400:
+                raise ValueError()
+        except Exception:
+            raise HTTPException(422,"Unreadable media or file type mismatch")
+        folder=dirs["base"]/"media"
+        folder.mkdir(exist_ok=True)
+        tmp.replace(folder/key)
+        return dict(file=key,name=name[:255],kind=kind,length=length,audio=audio)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 @router.post("/clips/{clip_id}/fonts")
 async def upload_font(clip_id:str,file:UploadFile):
     _,_,dirs = await studio_source(clip_id)

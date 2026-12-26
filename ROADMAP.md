@@ -10,9 +10,9 @@ See PROGRESS.md for the validation matrix and SETUP_WINDOWS.md for use. Keep the
 - Repeat crash recovery tests on actual power interruptions when practical. Current tests use persisted interrupted state.
 
 ## Editing
-Phase 3.5B adds a visual look picker and live preview, speech-timed graphics, custom camera settings and export variants. Phase 3.5C is the proposed next step for deeper manual timeline editing.
+Phase 3.5B adds a visual look picker and live preview, speech-timed graphics, custom camera settings and export variants. Phase 3.5C adds independent media tracks, audio mixing, eased zoom keys and 1440p exports.
 
 Phase 2 added local ranking, caption presets and GPU processing. Phase 3 adds a source-based timeline with linked scene audio, timed captions, titles, font imports and versioned exports. See SETUP_WINDOWS.md for controls.
 
 ## Deferred work
-Phase 4 covers conversational editing and Phase 5 covers content intelligence. Independent imported video tracks and a full audio mixer remain outside this editor.
+Phase 4 covers conversational editing and Phase 5 covers content intelligence. Future mixer extensions could include equalization and automation envelopes.

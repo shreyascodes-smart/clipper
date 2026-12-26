@@ -1,5 +1,13 @@
 # Clipper
 
+## Editing a timeline
+
+Open **Edit clip** for a clean source timeline. Automatic effects and speaker tracking remain in the automatic editor. Add media at the playhead using MP4, WebM, PNG, JPEG, WAV, MP3 or M4A. Each import gets its own lane, up to 16 imports and 512 MB each. Drag a block to move it, its edges to trim, or its picture to position it. Bring to front changes picture stacking below text. Imported tracks stay at their timeline times when scenes move and trim to the new end if you shorten the timeline. Removing a layer keeps its project file for undo and previous versions.
+
+Select a scene and place the playhead inside it. Use **Camera** to add zoom keys, drag diamonds to retime them and choose easing for the scene. Save motion stores one reusable camera preset in this browser. Apply motion fits it to the new scene length.
+
+Use **Audio mixer** for source, imported and master levels. Solo and mute control audio independently from picture visibility. Fade sets both ends of an imported audio track. Choose 720p, 1080p or 1440p, select quality or fast encoding, then export a copy. Fast mode uses NVENC p2 or x264 veryfast when available. Higher output resolution does not recover detail missing from the source.
+
 ## Preview and compare looks
 
 Open **New Project → Typography & motion**. A six-second preview plays on a local file, or on an illustrated sample until footage is available. The default **Auto** chooses from Podcast, Gold line, Portrait, Drive, Pulse and Journal using transcript cues, pace and duration. To lock a look, click its card. **Select multiple** limits Auto to the selected cards. **Export all** makes one file per selected look per moment, so three moments and two looks generate six files. Use **Best moment only** on the Analysis page for a quick comparison.

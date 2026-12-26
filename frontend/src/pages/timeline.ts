@@ -1,6 +1,15 @@
-export type Scene={a:number;b:number;gain:number;zoom:number;endZoom:number}
+export type Scene={a:number;b:number;gain:number;zoom:number;endZoom:number;keys:{t:number;z:number}[];ease:string}
+export type Media={file:string;name:string;kind:"image"|"video"|"audio";audio:boolean;length:number;a:number;b:number;skip:number;x:number;y:number;size:number;opacity:number;gain:number;mute:boolean;solo:boolean;hidden:boolean;fade:number}
 export type Layer={a:number;b:number;x:number;y:number;size:number;font:string;color:string;text:string;kind:"title"|"caption";animation:"none"|"fade"|"rise"}
-export type Edit={scenes:Scene[];layers:Layer[];framing:"fit"|"fill"|"inset"}
+export type Edit={scenes:Scene[];layers:Layer[];framing:"fit"|"fill"|"inset";media:Media[];master:number;sourceGain:number;sourceMute:boolean;sourceSolo:boolean;fast:boolean}
+export function camera(s:Scene,t:number){
+  const points=[{t:s.a,z:s.zoom},...s.keys,{t:s.b,z:s.endZoom}]
+  const i=points.findIndex(p=>p.t>t)
+  if(i<1)return t<=s.a?s.zoom:s.endZoom
+  const a=points[i-1],b=points[i],p=(t-a.t)/(b.t-a.t)
+  const f=({smooth:(1-Math.cos(Math.PI*p))/2,in:p*p,out:1-(1-p)**2,hold:0} as Record<string,number>)[s.ease]??p
+  return a.z+(b.z-a.z)*f
+}
 export const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(v,b))
 export const lengthOf=(s:Scene)=>s.b-s.a
 export const duration=(s:Scene[])=>s.reduce((a,b)=>a+lengthOf(b),0)
@@ -21,14 +30,14 @@ export function assemble(d:Edit,order:{index:number;scene:Scene}[]):Edit{
     }
     at+=lengthOf(scene)
   }
-  return {...d,scenes:order.map(o=>o.scene),layers}
+  return {...d,scenes:order.map(o=>o.scene),layers,media:d.media.filter(m=>m.a<at).map(m=>({...m,b:Math.min(m.b,at)}))}
 }
 export function trim(d:Edit,i:number,edge:"a"|"b",value:number){
   const order=d.scenes.map((scene,index)=>({scene,index}))
   const s=order[i].scene
   const v=edge==="a"?clamp(value,s.a,s.b-.1):clamp(value,s.a+.1,s.b)
-  const z=s.zoom+(s.endZoom-s.zoom)*(v-s.a)/lengthOf(s)
-  order[i].scene={...s,[edge]:v,[edge==="a"?"zoom":"endZoom"]:z}
+  const z=camera(s,v)
+  order[i].scene={...s,[edge]:v,[edge==="a"?"zoom":"endZoom"]:z,keys:s.keys.filter(k=>edge==="a"?k.t>v:k.t<v)}
   return assemble(d,order)
 }
 export function split(d:Edit,time:number){
@@ -36,8 +45,8 @@ export function split(d:Edit,time:number){
   if(!s||d.scenes.length>=64)return d
   const p=time-offset(d.scenes,i)
   if(p<.1||lengthOf(s)-p<.1)return d
-  const zoom=s.zoom+(s.endZoom-s.zoom)*p/lengthOf(s)
+  const zoom=camera(s,s.a+p)
   const scenes=d.scenes.slice()
-  scenes.splice(i,1,{...s,b:s.a+p,endZoom:zoom},{...s,a:s.a+p,zoom})
+  scenes.splice(i,1,{...s,b:s.a+p,endZoom:zoom,keys:s.keys.filter(k=>k.t<s.a+p)},{...s,a:s.a+p,zoom,keys:s.keys.filter(k=>k.t>s.a+p)})
   return {...d,scenes}
 }

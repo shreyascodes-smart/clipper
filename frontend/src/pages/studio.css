@@ -65,3 +65,18 @@
 .studio .head:before{content:"";position:absolute;left:-5px;top:0;border:6px solid transparent;border-top:9px solid #ff9381}
 @media(max-width:900px){.studio .workgrid{grid-template-columns:1fr 255px}.studio .script,.studio .bar small,.studio header small{display:none}.studio .bar,.studio header{overflow:auto}.studio .labels{width:80px}.studio .labels svg{display:none}}
 @media(max-width:620px){.studio .workgrid{display:flex;flex-direction:column;height:auto}.studio main{height:450px}.studio .inspector{max-height:260px}.studio .transport small{display:none}.studio .bar input{flex-shrink:0}}
+.studio .media-preview{position:absolute;transform:translate(-50%,-50%);z-index:1;touch-action:none;cursor:move}
+.studio .media-preview video,.studio .media-preview img{display:block;width:100%;height:auto;pointer-events:none}
+.studio .media-preview.focused{outline:2px solid #bc9fff}
+.studio .diamond{position:absolute;top:0;transform:translateX(-50%);color:#ffdf88;font-size:16px;text-shadow:0 1px 3px black;cursor:pointer}
+.studio .imported{background:#3b3263;border-color:#9274ec;cursor:grab}
+.studio .imported.audio{background:#134341;border-color:#408f85}
+.studio .mixer{background:#101116;padding:10px;border-radius:8px;overflow-wrap:anywhere}
+.studio .mixer summary{cursor:pointer;font-weight:600}
+.studio .mixer label{margin:10px 0}
+.studio .inspector>*{flex-shrink:0;overflow-wrap:anywhere}
+.studio .inspector .upload{display:flex}
+.studio button[aria-pressed=true]{background:#6640bb;border-color:#b496ff}
+.studio header select{background:#23252e;color:white}
+.studio header{overflow-x:auto}
+.studio .lanes{max-height:340px;overflow-y:auto}
