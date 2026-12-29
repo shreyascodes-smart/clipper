@@ -11,7 +11,7 @@ type Plan={groups:{start:number;end:number;words:[number,number,string][]}[];cue
 type Source={file?:File|null;src?:string;start?:number;duration?:number;emphasis?:string;words?:Word[];captions?:boolean};
 const graphics:Record<string,string>={editorial:"Inset editorial",still:"Clean cut",line:"Drawn underline",rise:"Soft rise",snap:"Scale in",track:"Word highlight",frame:"Sliding brackets"};
 const cameras:Record<string,string>={off:"Locked",glide:"Push and hold",soft:"Slow push-in",punch:"Quick punch-in",drift:"Opening pullback"};
-const layouts={center:"Centered line",lower:"Lower line",behind:"Behind only",preset:"Legacy captions"};
+const layouts={center:"Centered line",lower:"Lower line",behind:"Behind speaker · adaptive",preset:"Legacy captions"};
 const sample=["Winning starts","long before","the finish line.","It starts","with discipline."];
 const clamp=(v:number)=>Math.max(0,Math.min(v,1));
 const caps=(k:string)=>["condensed","heavy","franklin"].includes(k);
@@ -98,8 +98,9 @@ function Preview({look,fonts,choice,file,src,start=0,plan,captions=true,duration
           </svg>}
       </div>
       {captions&&depth&&<span className="look-depth" style={{opacity:clamp(since*5)*clamp((1.55-since)*5),
-        fontFamily:["match","serif"].includes(choice.depth)?font.family:"Arial Black",fontSize:Math.min(19,136/accent.length)+"cqw",
-        color:choice.depth==="outline"?"transparent":choice.depth==="bold"?"#ffcb9f":"ivory",WebkitTextStroke:choice.depth==="outline"?"1px ivory":undefined}}>{accent.toUpperCase()}</span>}
+        fontFamily:choice.depth==="serif"||choice.depth==="match"?font.family:"Impact, sans-serif",
+        fontSize:Math.min(26,123/accent.length)+"cqw",transform:"translateX(-50%) scaleY(1.45)",transformOrigin:"top",
+        color:choice.depth==="outline"?"transparent":"ivory",WebkitTextStroke:choice.depth==="outline"?"1px ivory":undefined}}>{accent.toUpperCase()}</span>}
       {captions&&text&&choice.layout!=="behind"&&<div className="look-caption" style={{top:graphic==="editorial"?"57%":look.layout==="lower"?(inset?"64%":"74.5%"):"50%",fontFamily:font.family,
         fontSize:size+"cqw",...fontStyle(key),color:look.tint,opacity:graphic==="rise"?enter:1,
         transform:"translate(-50%,-50%) translateY("+(graphic==="rise"?2*(1-enter):0)+"cqw) scale("+(graphic==="snap"?.92+.08*enter:1)+")"}}>
@@ -116,7 +117,7 @@ function Preview({look,fonts,choice,file,src,start=0,plan,captions=true,duration
     </div>
     {hasVideo&&<label className="flex text-xs items-center gap-2">Preview crop<input type="range" className="min-w-0 flex-1" value={focus} onChange={e=>setFocus(+e.target.value)}/></label>}
     {cueAt>4&&duration>6&&<button type="button" className="text-xs underline mt-2" onClick={()=>{setHighlight(!highlight);setPlaying(true)}}>{highlight?"Preview opening":"Preview final accent"}</button>}
-    <p className="text-xs text-muted-foreground mt-1">{failed?"Browser can’t preview this format. ":""}{plan?"Timed source words":"Sample text"} · 6s preview. {depth?"Speaker masking runs on export.":"Final framing follows the export settings."}</p>
+    <p className="text-xs text-muted-foreground mt-1">{failed?"Browser can’t preview this format. ":""}{plan?"Timed source words":"Sample text"} · 6s preview. {depth?"Placement is approximate. Export checks the speaker mask and keeps hard-to-read words in front.":"Final framing follows the export settings."}</p>
   </div>
 }
 

@@ -4,6 +4,10 @@ This document is the “sit beside the next developer” guide for this project.
 
 ## 1. What this project is
 
+### Adaptive typography
+
+For the automatic renderer, choose Cinema inset and Behind speaker · adaptive. The depth service estimates visible letter coverage over a whole cue at 15 samples per second. Each candidate placement is rejected if too much of a letter-sized strip or the whole word disappears. The position stays fixed during a cue. A readable foreground accent is the fallback for sparse mode. Full-caption layouts already provide the spoken words. Preserve the original footage and verify both wide and tight shots after changing fonts, inset geometry or portrait masks.
+
 ### Phase 3.7 · Editorial preferences and review
 
 Choose Moment preference in New Project or Analysis. Balanced is the default. Interview favors exchanges. Four other options approximate the user's reference pacing and structure. The challenge, contrast, journey and lesson samples measured 12.6, 24.6, 48.0 and 33.2 seconds respectively. These are fixed presets derived from local samples. Changing files in the reference folder does not retrain the app. Manual durations disable the length component. The style still defines eligible windows.

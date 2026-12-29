@@ -1,5 +1,11 @@
 # Foundation progress
 
+## Adaptive behind-speaker typography
+
+Reviewed the supplied comfort-zone reference, especially the top headline at 5.97 seconds, the tall lettering at 7.46 seconds and the side placement at 14.93 seconds. The renderer measures letter shapes and tests a fixed placement for the entire accent against the moving subject. It favors a broad top line, tries side positions and uses a foreground line for sparse cues when no readable placement survives. Other layouts keep their existing captions. The browser illustrates the style, with final masking on export.
+
+Verified 19 focused tests, the production frontend build and a 26.5-second 720p Phelps export. Inspected both accents, tightened the side occlusion limit after the first G lost its left stroke, and verified the revised frames. Closely cropped subjects may have only side or foreground titles. The foreground version in the independent timeline draft still does not reproduce the automatic mask.
+
 ## Phase 3.7 · Editorial ranking and review
 
 The local multilingual encoder now compares neighboring groups of sentences relative to the whole transcript. Strong changes inside a passage lower its score. A question and its first reply are exempt from that penalty. The ranker checks ordered challenge, turn and result cues in English, Hindi and Hinglish. Creation and recuts accept six moment preferences. Ranked Moments offers source-grounded headline choices without rewriting speech. The camera discounts isolated motion spikes and checks mouth activity on brief speaker turns.

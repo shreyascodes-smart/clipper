@@ -584,7 +584,8 @@ def render_clip(
             if burn_captions and options.get("depth","off")!="off" and cues:
                 _cb(38,"Masking the speaker at selected words")
                 events = titles(source_path,start,dur,cues,options["depth"],vf.split(",tpad=")[0],camera_rate,
-                                settings.FFMPEG_BIN,run_media,_fmt_ass_time,cancelled,options.get("inset",False),options.get("typeface","book"))
+                                settings.FFMPEG_BIN,run_media,_fmt_ass_time,cancelled,options.get("inset",False),options.get("typeface","book"),
+                                sparse=options.get("layout")=="behind")
                 if events:
                     merge_titles(ass_path,events)
                 elif options.get("layout")=="behind":
