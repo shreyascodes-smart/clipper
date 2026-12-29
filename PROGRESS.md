@@ -1,5 +1,11 @@
 # Foundation progress
 
+## Phase 3.7 · Editorial ranking and review
+
+The local multilingual encoder now compares neighboring groups of sentences relative to the whole transcript. Strong changes inside a passage lower its score. A question and its first reply are exempt from that penalty. The ranker checks ordered challenge, turn and result cues in English, Hindi and Hinglish. Creation and recuts accept six moment preferences. Ranked Moments offers source-grounded headline choices without rewriting speech. The camera discounts isolated motion spikes and checks mouth activity on brief speaker turns.
+
+Compared complete Phelps and Huberman transcripts (22,913 and 31,357 words) during development. Weak context-dependent suggestions found during comparison informed the final filters. For the Phelps 5489.87–5516.37 interval, YuNet detected a face centered in the middle half of the vertical crop at all 53 sampled frames (2 fps). This does not verify speaker identity. The frontend build, 23 focused tests and isolated 720p NVENC smoke export passed. The live server restart was blocked by automatic approval. Restart before using the new options. Hindi and Hinglish tests use text fixtures. Human review of multilingual recordings and tight endings remains advisable.
+
 ## Phase 3.7 · First editorial pass
 
 Podcast and automatic cuts can keep a complete short answer before the next prompt. Custom targets still apply. The ranking pass penalizes false starts, repeated filler and semantic drift. Ranked Moments pairs the hook with the last transcript sentence. A warning flags tight speaker changes that lack a verified quiet exit. Camera fallback requires a change in mouth activity for a question-driven cut.

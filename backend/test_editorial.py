@@ -97,3 +97,40 @@ def test_spoken_intro_and_asr_fragment():
     assert not INTRO.search("This episode changed how I train.")
     assert MISSING_VERB.search("If I can't do this, I can't anything.")
     assert not MISSING_VERB.search("If I can't do this, I can't do anything.")
+
+
+def test_full_conversation_context_boundary():
+    import numpy as np
+    from app.services.moments import conversation_context
+    vectors=np.repeat(np.eye(2),20,axis=0)
+    breaks=conversation_context(vectors)
+    assert breaks[20]>breaks[10] and breaks[20]>breaks[30]
+    assert not conversation_context(np.ones((30,4))).any()
+
+
+def test_reference_ranking_and_verbatim_suggestions():
+    from app.services.story import story_score,suggestions
+    hook="What changed your life?"
+    answer="I lost my first race. But I kept showing up. I learned to train every day."
+    passage=hook+" "+answer
+    c=dict(hook=hook,transcript_excerpt=passage,duration=47,score=50,explanation="",
+           exchange=True,factor_scores={"Closing insight":100})
+    challenge=dict(c,factor_scores=dict(c["factor_scores"]))
+    story_score(c,"journey",False)
+    story_score(challenge,"challenge",False)
+    assert c["score"]>challenge["score"]
+    lines=suggestions(passage,hook,"I learned to train every day.")
+    assert lines[0]=="I learned to train every day."
+    assert all(line in answer for line in lines)
+    assert not suggestions("Well, we can put science to it. I think it builds it.","","")
+
+
+def test_hindi_and_hinglish_exchanges(monkeypatch):
+    monkeypatch.setattr("app.services.moments.rerank",lambda *args:None)
+    for q,a in [
+        ("आपने डर को कैसे हराया।","मुझे डर था लेकिन फिर मैंने सीखा कि हर दिन अभ्यास करना जरूरी है।"),
+        ("Aapne darr ko kaise haraya?","Mujhe darr tha lekin phir maine seekha ki roz practice karna zaroori hai.")]:
+        choices=generate_candidates(timed(q+" "+a),style="podcast",preference="interview",min_score=0)
+        assert choices[0]["hook"]==q
+        assert choices[0]["factor_scores"]["Reference fit"]==100
+        assert "turning point" in choices[0]["explanation"]

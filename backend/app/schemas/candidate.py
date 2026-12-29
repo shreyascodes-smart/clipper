@@ -23,6 +23,7 @@ class CandidateCreate(CandidateBase):
 
 
 class CandidateOut(CandidateBase):
+    alternate_hooks: List[str] = Field(default_factory=list)
     id: str
     project_id: str
     duration: float

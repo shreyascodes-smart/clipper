@@ -4,7 +4,13 @@ This document is the “sit beside the next developer” guide for this project.
 
 ## 1. What this project is
 
-### Phase 3.7 · Editorial work in progress
+### Phase 3.7 · Editorial preferences and review
+
+Choose Moment preference in New Project or Analysis. Balanced is the default. Interview favors exchanges. Four other options approximate the user's reference pacing and structure. The challenge, contrast, journey and lesson samples measured 12.6, 24.6, 48.0 and 33.2 seconds respectively. These are fixed presets derived from local samples. Changing files in the reference folder does not retrain the app. Manual durations disable the length component. The style still defines eligible windows.
+
+`services/moments.py` centers sentence embeddings on the entire transcript. Prefix sums compare five sentences on either side of each possible topic boundary. Rules remain available without the cached encoder. Titles are extractive. Ranked Moments suggests up to three complete spoken lines and persists a chosen title with the candidate PATCH endpoint. Changing a title leaves the hook, timeline, audio and existing filenames intact. `services/story.py` holds preference scoring, story order and multilingual cue lists. Short backchannels need visible mouth movement to trigger a camera switch in a mapped two-person shot. No schema migration or cloud credentials are required.
+
+### Phase 3.7 · Interview boundaries
 
 The first pass builds on the glass branch. In `story.py`, prompt detection and context penalties support the window search in `segmentation.py`. `moments.py` compares the semantic direction of the answer with the final sentence. A short exchange can qualify at eight seconds when it has a full answer before a new prompt or the end of the transcript. Explicit duration settings take priority. Tight changes may appear in automatic results and should be listened to before publication. Ranked Moments shows the opening and closing transcript lines. Use a new recut to evaluate the changes. Existing exports are preserved.
 

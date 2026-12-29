@@ -67,3 +67,17 @@ def test_rhetorical_question_holds_on_same_speaker():
             rows.append((i/10,faces))
         expected=[(0,.25),(2,.75)] if change else [(0,.25)]
         assert frame_shot(rows,words)==expected
+
+
+def test_brief_backchannel_needs_visible_speech():
+    rows=[]
+    for i in range(61):
+        faces=[]
+        for side,x in enumerate((.24,.76)):
+            patch=np.zeros((56,48),dtype="uint8")
+            if side==int(i>=40):
+                patch[33:48]=(i%2)*18
+            faces.append((x,60,patch))
+        rows.append((i/10,faces))
+    turns=[(0,1.8,0),(2,2.6,1),(2.6,4,0),(4,6,1)]
+    assert frame_shot(rows,[],turns)==[(0,.24),(4,.76)]

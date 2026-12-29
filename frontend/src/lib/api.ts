@@ -35,6 +35,7 @@ export interface Candidate {
   rank: number;
   title?: string | null;
   hook?: string | null;
+  alternate_hooks?: string[];
   explanation?: string | null;
   transcript_excerpt?: string | null;
   topic?: string | null;

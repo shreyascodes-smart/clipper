@@ -55,6 +55,26 @@ def takeaway(passage, preferred):
     return max(choices,key=lambda x:x[0])[1] if choices else ""
 
 
+def conversation_context(vectors):
+    """Center on the complete conversation and compare adjacent topic windows.
+
+    Prefix sums keep the work linear even on multi-hour interviews. The
+    strength at k represents a possible chapter break before sentence k.
+    """
+    centered=vectors-vectors.mean(axis=0)
+    prefix=np.vstack([np.zeros_like(centered[0]),np.cumsum(centered,axis=0)])
+    at=np.arange(len(vectors))
+    left=prefix[at]-prefix[np.maximum(0,at-5)]
+    right=prefix[np.minimum(len(vectors),at+5)]-prefix[at]
+    norm=np.linalg.norm(left,axis=1)*np.linalg.norm(right,axis=1)
+    similarity=np.sum(left*right,axis=1)/np.maximum(norm,1e-8)
+    breaks=np.zeros(len(vectors))
+    if len(vectors)>=14:
+        cutoff=min(.65,max(.05,float(np.quantile(-similarity[4:-4],.85))))
+        breaks[4:-4]=np.clip((-similarity[4:-4]-cutoff)*3,0,1)
+    return breaks
+
+
 def rerank(candidates, sentences, focus):
     if not candidates:
         return
@@ -70,6 +90,7 @@ def rerank(candidates, sentences, focus):
         texts = [s["text"] for s in sentences]
         vectors = np.vstack([encode(tuple(texts[i:i+16])) for i in range(0,len(texts),16)])
         similarities = np.clip(vectors @ refs.T, 0, 1)
+        breaks=conversation_context(vectors)
     except Exception:
         logging.getLogger(__name__).warning("Context model unavailable", exc_info=True)
         for c in candidates:
@@ -100,6 +121,11 @@ def rerank(candidates, sentences, focus):
                  and sentences[k]["text"].endswith((".","!","।"))
                  and sentences[k]["end"]<=c["end_time"]+.001]
         best = max(lines or eligible, key=lambda k: emphasis[k-i]+.2*window[k-i,4:6].max())
+        if lines:
+            headline=max(lines,key=lambda k: float(emphasis[k-i])+
+                .45*float(window[k-i,[4,5,8,9]].max())-.6*float(window[k-i,10])-
+                .025*abs(8-sentences[k]["word_count"]))
+            c["_headline"]=sentences[headline]["text"]
         c["topic"] = sentences[best]["text"][:180]
         if c.get("exchange"):
             c["topic"] = takeaway(c["transcript_excerpt"][len(c["hook"]):].strip(),c["topic"])
@@ -112,6 +138,14 @@ def rerank(candidates, sentences, focus):
         editorial = (.51*c["score"] + 9*hook + 8*emotion + 14*closure +
                      8*continuity + 10*payoff - 15*trailing - 26*filler -
                      32*max(0,window[:,6].max()-.4))
+        # Keep the question with its answer even if the voices use different vocabulary.
+        inside=breaks[i+1+int(c.get("exchange",False)):j+1]
+        drift=float(inside.max()) if inside.size else 0
+        f["Topic continuity"]=round(100*(1-drift))
+        editorial+=3*float(breaks[i])-10*drift
+        if j+1<len(breaks) and breaks[j+1]>.45:
+            editorial+=4
+            c["explanation"]+=" · before topic change"
         if c.get("exchange"):
             editorial += min(5,f["Answer relevance"]/10) - 9*(f["Answer relevance"]<18)
         if focus:

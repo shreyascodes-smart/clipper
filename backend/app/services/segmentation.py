@@ -1,6 +1,7 @@
 """Candidate moment segmentation + multi-factor viral scoring (local, heuristic)."""
 import re
-from .story import DIRECT, DEPENDENT, INTRO, MISSING_VERB, contextual_score, next_topic, title
+from .story import DEPENDENT, INTRO, MISSING_VERB, contextual_score, next_topic, title, direct_question
+from .story import Preference, story_score, suggestions
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -157,6 +158,7 @@ def generate_candidates(
     max_candidates: int = 10,
     weights: Optional[Dict[str, int]] = None,
     style: str = "auto", custom: bool = False, focus: str = "", audio_path=None,
+    preference: Preference = "balanced",
 ) -> List[Dict[str, Any]]:
     weights = weights or DEFAULT_WEIGHTS
     sentences = _sentences_from_words(words)
@@ -191,7 +193,9 @@ def generate_candidates(
     setup = re.compile(r"\b(?:here(?:'s| is) (?:why|how|the (?:thing|reason|problem))|let me (?:explain|tell you)|the (?:reason|answer|problem) is|what happened next|there are (?:two|three|four) (?:things|reasons)|first of all|for example|you know what i mean|and then|is going to|used to|have to|going to|which is|was that|मतलब|जैसे कि)[.!। ]*$",re.I)
     bridge = re.compile(r"^(?:but (?:then|the|what|i|you)|until|except|instead|that's (?:why|how)|which (?:is|means)|the point is|so i (?:realized|learned)|लेकिन|इसलिए)\b",re.I)
     conversational = style in ("auto","podcast")
-    prompts = [next_topic(s["text"]) for s in sentences]
+    questions = [direct_question(s["text"]) for s in sentences]
+    prompts = [next_topic(s["text"]) or (questions[k] and not s["text"].endswith(("?","？")))
+               for k,s in enumerate(sentences)]
     cands = []
     for i,first in enumerate(sentences):
         previous = sentences[i-1]["end"] if i else 0
@@ -206,11 +210,11 @@ def generate_candidates(
                 or (opening.endswith(",") and opening[:1].islower())):
             continue
         imperative = bool(commands.search(opening))
-        question = opening.endswith(("?", "？"))
-        direct = question and bool(DIRECT.match(opening))
+        direct = questions[i]
+        question = direct or opening.endswith(("?", "？"))
         if conversational and DEPENDENT.match(opening):
             continue
-        tokens_open = re.findall(r"[\w']+",opening.casefold())
+        tokens_open = re.findall(r"[\w'\u0900-\u0963]+",opening.casefold())
         # A tag, restarted question, or context-free follow-up makes a poor hook.
         stutter = len(tokens_open)>=5 and len(set(tokens_open))/len(tokens_open)<.73
         dangling = re.search(r"\b(like|through|going to|about the|you know|and then|is it|right|or what)\?$",opening,re.I)
@@ -247,7 +251,7 @@ def generate_candidates(
             if (dur<min_duration-.001 and not brief) or nwords<4:
                 continue
             tail = parts[-1].strip()
-            if MISSING_VERB.search(tail) or setup.search(tail) or (question and (j==i or nwords-first["word_count"]<4)):
+            if questions[j] or MISSING_VERB.search(tail) or setup.search(tail) or (question and (j==i or nwords-first["word_count"]<4)):
                 continue
             if re.search(r"\b(?:we(?:'ll| will) (?:get to|talk about)|i'll (?:explain|describe)|so on and so forth|in a moment|later on)\b",tail,re.I):
                 continue
@@ -374,6 +378,7 @@ def generate_candidates(
         if c["tight_turn"]:
             c["score"]=max(0,c["score"]-6)
             c["explanation"]+=" · tight speaker change, review ending"
+        story_score(c,preference,custom)
         if c.pop("exchange") and style in ("auto","podcast"):
             relevance = c["factor_scores"].get("Answer relevance", 30)
             if relevance >= 18:
@@ -408,6 +413,12 @@ def generate_candidates(
             break
 
     for i, c in enumerate(selected):
+        options=suggestions(c["transcript_excerpt"],c["hook"],c.get("topic"))
+        headline=c.pop("_headline",None)
+        if headline in options and not (c["hook"].endswith(("?","？")) and len(c["hook"])<=78):
+            c["title"]=headline
+        elif options and (len(c["hook"])>78 or c.get("topic")==options[0]):
+            c["title"]=options[0]
         c.pop("_vector",None)
         c.pop("_ending",None)
         c.pop("tight_turn",None)

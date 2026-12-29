@@ -7,7 +7,7 @@ from app.main import app
 with TestClient(app) as c:
     src=Path(sys.argv[1] if len(sys.argv)>1 else "../test-data/speech-test.mp4")
     smooth = os.environ.get("TEST_SMOOTH") == "1"
-    r=c.post("/api/projects",data={"name":"Smoke","resolution":"720","intro":"true","finish":"smooth" if smooth else "motion","focus":"discipline","count":"1","style":"impact"},files={"file":("speech sample.mp4",src.read_bytes())})
+    r=c.post("/api/projects",data={"name":"Smoke","resolution":"720","intro":"true","finish":"smooth" if smooth else "motion","focus":"discipline","count":"1","style":"impact","preference":"challenge"},files={"file":("speech sample.mp4",src.read_bytes())})
     print("CHECK",r.text[:250],os.environ["DATA_DIR"])
     pid=r.json()["id"]
     last=None
@@ -21,6 +21,12 @@ with TestClient(app) as c:
         if len(jobs)>=3 and all(j["status"]=="COMPLETED" for j in jobs):break
     clips=c.get("/api/clips?project_id="+pid).json()
     assert clips and all(x["status"]=="rendered" for x in clips),last
+    pick=c.get(f"/api/projects/{pid}/candidates").json()[0]
+    assert "Reference fit" in pick["factor_scores"]
+    assert all(line in pick["transcript_excerpt"] for line in pick["alternate_hooks"])
+    if pick["alternate_hooks"]:
+        revised=c.patch(f"/api/projects/{pid}/candidates/{pick['id']}",json={"title":pick["alternate_hooks"][0]}).json()
+        assert revised["title"]==pick["alternate_hooks"][0] and revised["hook"]==pick["hook"]
     if os.environ.get("TEST_CONTEXT") == "1":
         assert "Topic match" in c.get(f"/api/projects/{pid}/candidates").json()[0]["factor_scores"]
     assert clips[0]["fps"] == (60 if smooth else 30)

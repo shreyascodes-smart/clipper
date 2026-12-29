@@ -1,5 +1,6 @@
 import { useState } from "react";
 import MotionControls from "../components/MotionControls";
+import EditorialPreference from "../components/EditorialPreference";
 import { useNavigate } from "react-router-dom";
 import { Button } from "../components/ui";
 import { Input } from "../components/ui";
@@ -76,6 +77,7 @@ export default function NewProjectPage() {
             <input name="focus" maxLength={300} className="block w-full mt-2" placeholder="Try overcoming fear or building discipline"/>
             <small className="text-muted-foreground">Local AI ranks moments by meaning. Leave blank for general highlights.</small>
           </label>
+          <EditorialPreference/>
           <label className="col-span-2">Finish
             <select name="finish">
               <option value="speaker-cut">Speaker cut · full frame, original audio</option>

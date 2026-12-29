@@ -12,6 +12,14 @@ export default function RankedMomentsPage() {
   const [project, setProject] = useState<Project | null>(null);
   const [preview, setPreview] = useState<{ candidate: Candidate; playing: boolean; currentTime: number; volume: number; muted: boolean } | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const [titleStatus,setTitleStatus]=useState("")
+  async function useTitle(c:Candidate,title:string){
+    try {
+      await api.updateCandidate(id!,c.id,{title})
+      setCandidates(rows=>rows.map(row=>row.id===c.id?{...row,title}:row))
+      setTitleStatus("Title saved for moment #"+c.rank+". The video and its opening are unchanged.")
+    } catch {setTitleStatus("Could not save the title. Try again.")}
+  }
 
   useEffect(() => {
     let stopped=false;
@@ -84,6 +92,7 @@ export default function RankedMomentsPage() {
       </div>
 
       {loading && <div className="text-muted-foreground">Loading candidates…</div>}
+      {titleStatus&&<p role="status">{titleStatus}</p>}
 
       <div className="grid gap-4">
         {candidates.map((c) => (
@@ -99,6 +108,17 @@ export default function RankedMomentsPage() {
                 <p className="text-sm text-muted-foreground break-words">{c.explanation}</p>
                 <div className="flex flex-wrap gap-2 my-2">{Object.entries(c.factor_scores||{}).filter(([k])=>/^[A-Z]/.test(k)).map(([k,v])=><span className="rounded bg-secondary px-2 py-1 text-xs" key={k}>{k} {v}/100</span>)}</div>
                 {c.hook && <div className="text-sm"><strong>Opening</strong> “{c.hook}”</div>}
+                {!!c.alternate_hooks?.length&&<details className="text-sm">
+                  <summary>Alternate hooks from this clip</summary>
+                  <p className="subtle my-2">Use a spoken line as the moment title. The opening stays in place.</p>
+                  {[...new Set([c.hook,...c.alternate_hooks])].map(line=>line&&
+                    <div key={line} className="flex flex-wrap gap-2 items-center my-2">
+                      <span className="flex-1 min-w-40">{line}</span>
+                      <Button variant="outline" size="sm" disabled={c.title===line} onClick={()=>useTitle(c,line)}>
+                        {c.title===line?"Current title":"Use as title"}
+                      </Button>
+                    </div>)}
+                </details>}
                 {c.transcript_excerpt&&c.transcript_excerpt!==c.hook&&
                   <div className="text-sm"><strong>Ending</strong> “{c.transcript_excerpt.trim().split(/(?<=[.!?।？])\s+/).at(-1)}”</div>}
                 {c.explanation?.includes("tight speaker change")&&

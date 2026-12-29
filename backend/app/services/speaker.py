@@ -72,6 +72,9 @@ def frame_shot(rows, words, turns=(), previous=None):
 
     def activity(a,b):
         values = [v for t,v in movement if a<=t<b]
+        # A single head turn or detector jump must not dominate an entire turn.
+        if len(values)>=5:
+            values=sorted(values)[1:-1]
         return np.mean(values) if values else 0
 
     begin, end = rows[0][0], rows[-1][0]
@@ -91,6 +94,10 @@ def frame_shot(rows, words, turns=(), previous=None):
                 if not cuts:
                     cuts.append((begin,center))
                 elif center!=cuts[-1][1] and a-cuts[-1][0]>=.65:
+                    # Brief acknowledgements often overlap the main speaker.
+                    # Require matching mouth activity for those short turns.
+                    if b-a<.85 and activity(a,b)*(1 if label==right_voice else -1)<1:
+                        continue
                     cuts.append((a,center))
             return cuts
         if len(turns)==1:

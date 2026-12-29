@@ -14,6 +14,7 @@ from app.schemas.candidate import CandidateOut, SegmentRequest
 from app.services.jobs import JobManager
 from app.services.rendering import face_positions, smooth_crop_path
 from app.services.segmentation import generate_candidates
+from app.services.story import Preference, suggestions
 from app.services.storage import load_manifest, project_dir
 from app.services.transcription import Transcriber, available_device
 
@@ -49,7 +50,7 @@ async def recut(project_id: str, style: str, focus: str = Body("",embed=True,max
                 depth: str = "off", zoom: str = "off", layout: str = "center",
                 typeface: str = "condensed", interpolation: str = "off",
                 count: Optional[int] = Query(None,ge=1,le=20),
-                looks: str = "", graphic: str = "match", variants: bool = False):
+                looks: str = "", graphic: str = "match", variants: bool = False, preference: Preference = "balanced"):
     if style not in {"auto","impact","story","classic","podcast"}:
         raise HTTPException(400,"Unknown editing style")
     async with analysis_lock:
@@ -61,7 +62,7 @@ async def recut(project_id: str, style: str, focus: str = Body("",embed=True,max
             if job.status not in (JobStatus.COMPLETED,JobStatus.FAILED,JobStatus.CANCELLED):
                 raise HTTPException(409,"Wait for the current batch to finish")
         job = await job_manager.create(uuid.uuid4().hex,"ANALYZE",project_id=project_id,
-            result={"recut":style,"focus":focus,"finish":finish,"depth":depth,"zoom":zoom,
+            result={"recut":style,"preference":preference,"focus":focus,"finish":finish,"depth":depth,"zoom":zoom,
                     "looks":looks,"graphic":graphic,"variants":variants,
                     "layout":layout,"typeface":typeface,"interpolation":interpolation,
                     **({"count":count} if count else {})})
@@ -138,6 +139,7 @@ async def run_analysis_pipeline(job_id: str, project_id: str, req: Optional[Segm
             max_candidates=(req.max_candidates if req else max(10, count)),
             weights=weights,
             focus=options.get("focus",""),
+            preference=options.get("preference","balanced"),
             style=options.get("style","auto"), custom=bool(target or req),
         )
         async with async_session_factory() as session:
@@ -214,6 +216,7 @@ async def list_candidates(project_id: str):
     results = [CandidateOut.model_validate(r) for r in rows]
     from app.services.moments import takeaway
     for row in results:
+        row.alternate_hooks=suggestions(row.transcript_excerpt,row.hook,row.topic)
         if "question and response" in (row.explanation or "") and row.transcript_excerpt:
             answer = row.transcript_excerpt.removeprefix(row.hook or "").strip()
             row.topic = takeaway(answer,row.topic)

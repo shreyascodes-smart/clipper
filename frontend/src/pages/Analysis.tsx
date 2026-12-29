@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import MotionControls, {defaults} from "../components/MotionControls";
+import EditorialPreference from "../components/EditorialPreference";
 import { useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { Button } from "../components/ui/button";
@@ -15,6 +16,7 @@ export default function AnalysisPage() {
   const [clips,setClips] = useState<any[]>([]);
   const [moments,setMoments] = useState<any[]>([]);
   const [style,setStyle]=useState("auto");
+  const [preference,setPreference]=useState("balanced");
   const [count,setCount]=useState("");
   const [recutStatus,setRecutStatus]=useState("");
   const [focus,setFocus]=useState("");
@@ -147,6 +149,7 @@ export default function AnalysisPage() {
         <label>New cuts · saved transcript, automatic length, no title <select value={style} onChange={e=>setStyle(e.target.value)}>
           <option value="auto">Automatic</option><option value="podcast">Podcast · favor Q&amp;A</option><option value="impact">Punchline · 9–19s</option><option value="story">Story · 30–60s</option><option value="classic">Classic</option>
         </select></label>
+        <EditorialPreference value={preference} onChange={setPreference}/>
         <label>Render <select value={count} onChange={e=>setCount(e.target.value)}>
           <option value="">Project count</option>
           <option value="1">Best moment only</option>
@@ -156,7 +159,7 @@ export default function AnalysisPage() {
         <Button disabled={active.length>0||recutStatus==="Queuing…"} onClick={async()=>{
           setRecutStatus("Queuing…");
           try {
-            const params=new URLSearchParams({style,finish,...motion});
+            const params=new URLSearchParams({style,finish,preference,...motion});
             if(count)params.set("count",count);
             const response=await fetch("/api/projects/"+id+"/recut?"+params,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({focus})});
             if(!response.ok)throw Error((await response.json()).detail||"Could not queue cuts");
