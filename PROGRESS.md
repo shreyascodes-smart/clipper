@@ -1,5 +1,11 @@
 # Foundation progress
 
+## Cross-video depth placement
+
+Depth placement searches the open regions across all sampled masks for a cue, including gaps between speakers. It uses the output aspect ratio for font sizing and aspect-preserving model input. Mask or decode failures fall back per cue while cancellation propagates. Accent ranking uses the current transcript, timing, repetition, emphasis and punctuation. Manual word targeting remains available.
+
+Rendered and inspected three four-second excerpts using the new placement search before the final cue-ranking adjustment. Huberman (16:9) placed CORTISOL between speakers, Goggins (1:1) placed MOTIVATED to the left, and Phelps (9:16 inset) placed WINNING clear of the speaker. All 29 focused checks passed, including synthetic cuts, missing masks, nonfinite predictions, several typefaces and manual overrides. These examples test placement, not a guarantee for unseen footage, arbitrary font coverage or graphics already present in a source.
+
 ## Adaptive behind-speaker typography
 
 Reviewed the supplied comfort-zone reference, especially the top headline at 5.97 seconds, the tall lettering at 7.46 seconds and the side placement at 14.93 seconds. The renderer measures letter shapes and tests a fixed placement for the entire accent against the moving subject. It favors a broad top line, tries side positions and uses a foreground line for sparse cues when no readable placement survives. Other layouts keep their existing captions. The browser illustrates the style, with final masking on export.

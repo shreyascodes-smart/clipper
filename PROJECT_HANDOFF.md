@@ -6,6 +6,8 @@ This document is the “sit beside the next developer” guide for this project.
 
 ### Adaptive typography
 
+Placement is computed per accent. The normalized mask plane is 256 by 448 regardless of output dimensions. The source frame is decoded at its output aspect before segmentation. Portrait inference uses the visible band, then maps its result to the mask plane. Keep ASS coordinates separate from pixel dimensions. The mask search ranks horizontal gaps across multiple sizes and heights, then checks letter coverage per frame. Keep cancellation distinct from recoverable mask failures. Tests in backend/test_depth.py cover cross-format placement and fallback behavior. The word selector favors passage-specific emphasis, timing and punctuation. Avoid adding topic-specific boost lists.
+
 For the automatic renderer, choose Cinema inset and Behind speaker · adaptive. The depth service estimates visible letter coverage over a whole cue at 15 samples per second. Each candidate placement is rejected if too much of a letter-sized strip or the whole word disappears. The position stays fixed during a cue. A readable foreground accent is the fallback for sparse mode. Full-caption layouts already provide the spoken words. Preserve the original footage and verify both wide and tight shots after changing fonts, inset geometry or portrait masks.
 
 ### Phase 3.7 · Editorial preferences and review
