@@ -51,3 +51,19 @@ def test_keep_explanation_and_skip_promos(monkeypatch):
     assert clips and clips[0]["transcript_excerpt"].endswith("change your life.")
     assert clips[0]["end_time"]<words[-4]["start"]
     assert all("Subscribe" not in c["transcript_excerpt"] for c in clips)
+
+
+def test_rhetorical_question_holds_on_same_speaker():
+    words=[dict(word="Why?",start=0),dict(word="Because",start=2)]
+    for change in (False,True):
+        rows=[]
+        for i in range(45):
+            faces=[]
+            for side,x in enumerate((.25,.75)):
+                patch=np.zeros((56,48),dtype="uint8")
+                if side==int(change and i>=20):
+                    patch[33:48]=(i%2)*18
+                faces.append((x,60,patch))
+            rows.append((i/10,faces))
+        expected=[(0,.25),(2,.75)] if change else [(0,.25)]
+        assert frame_shot(rows,words)==expected

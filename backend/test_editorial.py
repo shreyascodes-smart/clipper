@@ -60,3 +60,40 @@ def test_question_keeps_the_reversal(monkeypatch):
     assert result[0]["hook"]==hook
     assert result[0]["transcript_excerpt"].endswith("extra miles.")
     assert result[0]["factor_scores"]["Ending strength"]>0
+
+
+def test_complete_short_exchange_before_next_prompt(monkeypatch):
+    monkeypatch.setattr("app.services.moments.rerank",lambda *args: None)
+    question="Was there anyone you feared as a competitor?"
+    answer="No, I trained every morning before anyone else was awake."
+    other="Tell me about your childhood in the city. We lived by a river and walked to school."
+    words=timed(" ".join((question,answer,other)))
+    pick=generate_candidates(words,style="podcast",min_score=0)[0]
+    assert pick["transcript_excerpt"]==question+" "+answer
+    assert "answer ends before next prompt" in pick["explanation"]
+    assert pick["duration"]<17
+    assert not generate_candidates(words,style="podcast",min_duration=17,custom=True,min_score=0)
+
+
+def test_dependent_question_and_long_title(monkeypatch):
+    from app.services.story import title
+    monkeypatch.setattr("app.services.moments.rerank",lambda *args: None)
+    text="How do you do that? I learned to train every day before everyone else was awake."
+    assert not any(c["hook"]=="How do you do that?" for c in generate_candidates(timed(text),min_score=0))
+    long="What did you learn about your performance when you stopped comparing yourself with others?"
+    assert len(title(long))<=78 and long.startswith(title(long)[:-1]+" ")
+
+
+def test_hinglish_prompt_boundary():
+    from app.services.story import next_topic
+    assert next_topic("Aap pressure mein kaise perform karte ho?")
+    assert next_topic("आप दबाव में कैसे खेलते हैं?")
+    assert not next_topic("You train every day, right?")
+
+
+def test_spoken_intro_and_asr_fragment():
+    from app.services.story import INTRO, MISSING_VERB
+    assert INTRO.search("On today's episode we have a special guest.")
+    assert not INTRO.search("This episode changed how I train.")
+    assert MISSING_VERB.search("If I can't do this, I can't anything.")
+    assert not MISSING_VERB.search("If I can't do this, I can't do anything.")

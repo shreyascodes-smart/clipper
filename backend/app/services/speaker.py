@@ -83,7 +83,7 @@ def frame_shot(rows, words, turns=(), previous=None):
         evidence = [[],[]]
         for a,b,label in spans:
             evidence[label].append(activity(a,min(b,a+1.8)))
-        if all(evidence):
+        if all(evidence) and abs(np.median(evidence[1])-np.median(evidence[0]))>=1:
             right_voice = int(np.median(evidence[1])>np.median(evidence[0]))
             cuts = []
             for a,b,label in spans:
@@ -110,13 +110,16 @@ def frame_shot(rows, words, turns=(), previous=None):
     # Compare activity across turns to cancel persistent movement from
     # one participant (for example a listener smiling or nodding).
     baseline = activity(first_end,first_end+1.8) if handoffs else 0
-    side = int(activity(begin,first_end)>baseline)
+    first_activity=activity(begin,first_end)
+    side = int(first_activity>baseline if abs(first_activity-baseline)>=2 else first_activity>0)
     cuts = [(begin,centers[side])]
     for t in handoffs:
         if t-cuts[-1][0]<.8:
             continue
         reply = activity(t,t+1.8)-activity(max(begin,t-2),t)
-        if abs(reply)<2 or int(reply>0)!=side:
+        # A question mark alone is not a speaker change. Hold on rhetorical
+        # questions and listener reactions until the opposite face speaks.
+        if abs(reply)>=2 and int(reply>0)!=side and activity(t,t+1.8)*(1-2*side)>0:
             side = 1-side
             cuts.append((t,centers[side]))
     if not handoffs:

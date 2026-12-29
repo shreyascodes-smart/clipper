@@ -1,5 +1,6 @@
 """Candidate moment segmentation + multi-factor viral scoring (local, heuristic)."""
 import re
+from .story import DIRECT, DEPENDENT, INTRO, MISSING_VERB, contextual_score, next_topic, title
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -189,6 +190,8 @@ def generate_candidates(
     insight = re.compile(r"\b(more than|less than|rather than|instead of|realized|learned|taught|changed|only way|that's (?:why|how)|difference between|what matters|never|unless|without|इसलिए|सीखा|कभी)\b",re.I)
     setup = re.compile(r"\b(?:here(?:'s| is) (?:why|how|the (?:thing|reason|problem))|let me (?:explain|tell you)|the (?:reason|answer|problem) is|what happened next|there are (?:two|three|four) (?:things|reasons)|first of all|for example|you know what i mean|and then|is going to|used to|have to|going to|which is|was that|मतलब|जैसे कि)[.!। ]*$",re.I)
     bridge = re.compile(r"^(?:but (?:then|the|what|i|you)|until|except|instead|that's (?:why|how)|which (?:is|means)|the point is|so i (?:realized|learned)|लेकिन|इसलिए)\b",re.I)
+    conversational = style in ("auto","podcast")
+    prompts = [next_topic(s["text"]) for s in sentences]
     cands = []
     for i,first in enumerate(sentences):
         previous = sentences[i-1]["end"] if i else 0
@@ -204,11 +207,14 @@ def generate_candidates(
             continue
         imperative = bool(commands.search(opening))
         question = opening.endswith(("?", "？"))
+        direct = question and bool(DIRECT.match(opening))
+        if conversational and DEPENDENT.match(opening):
+            continue
         tokens_open = re.findall(r"[\w']+",opening.casefold())
         # A tag, restarted question, or context-free follow-up makes a poor hook.
         stutter = len(tokens_open)>=5 and len(set(tokens_open))/len(tokens_open)<.73
         dangling = re.search(r"\b(like|through|going to|about the|you know|and then|is it|right|or what)\?$",opening,re.I)
-        unclear = question and (stutter or dangling or first["word_count"]<=4 or
+        unclear = question and (stutter or dangling or first["word_count"]<4 or
                                 re.search(r"\b(it|that|this) (i|you|he|she) (go|do|did)\b",opening,re.I))
         if unclear and style in ("auto","podcast") and len(sentences)>4:
             continue
@@ -221,11 +227,13 @@ def generate_candidates(
             end = last["end"]
             dur = end-start
             gap = last["start"]-sentences[j-1]["end"] if j>i else 0
+            if conversational and j>i and prompts[j] and nwords>=8:
+                break
             if j>i and last["start"]-start>=min_duration and (
                     gap>1.65 or last["text"].endswith("?") and gap>.28 or
                     re.match(r"^(so you|okay|all right|hang on)\b",last["text"],re.I)):
                 break
-            if dur>max_duration+.1 or gap>2.6 or promo.search(last["text"]):
+            if dur>max_duration+.1 or gap>2.6 or promo.search(last["text"]) or INTRO.search(last["text"]):
                 break
             if j>i and question and last["text"].endswith(("?","？")) and nwords>=first["word_count"]+8:
                 break
@@ -233,10 +241,13 @@ def generate_candidates(
             parts.append(last["text"])
             energy += sum(w.get("energy",0) for w in last["words"])
             nwords += last["word_count"]
-            if dur<min_duration-.001 or nwords<4:
+            turn_end = conversational and direct and j>i and nwords>=first["word_count"]+10 and (
+                j+1==len(sentences) or prompts[j+1])
+            brief = turn_end and not custom and dur>=8
+            if (dur<min_duration-.001 and not brief) or nwords<4:
                 continue
             tail = parts[-1].strip()
-            if setup.search(tail) or (question and (j==i or nwords-first["word_count"]<4)):
+            if MISSING_VERB.search(tail) or setup.search(tail) or (question and (j==i or nwords-first["word_count"]<4)):
                 continue
             if re.search(r"\b(?:we(?:'ll| will) (?:get to|talk about)|i'll (?:explain|describe)|so on and so forth|in a moment|later on)\b",tail,re.I):
                 continue
@@ -306,15 +317,16 @@ def generate_candidates(
             if payoff: reasons.append("closing takeaway")
             if quiet: reasons.append("verified audio pause")
             elif complete: reasons.append("natural pause")
-            direct = re.match(r"^(?:(?:so|and|but|then)[, ]+)?(?:what|why|how|when|where|who|which|can|could|would|do|does|did|should|is|are|will|क्या|कैसे|क्यों|कब|आप|तुम|kaise|kya|kyun)\b",opening,re.I)
             tag = re.search(r"\b(?:right|ok|okay|you know|isn't it|है ना)\?$",opening,re.I)
             self_talk = re.match(r"^(?:(?:why|how|what|when) )?(?:can't|can|should|do|am|did|would) i\b",opening,re.I)
             exchange = (question and bool(direct) and not tag and not self_talk and j>i and 4<=first["word_count"]<=26
                         and first["end"]-start<=10 and sentences[i+1]["start"]-first["end"]<2.5
                         and not parts[1].endswith("?") and nwords-first["word_count"]>=10
-                        and closed and first["end"]-start<dur*.42)
-            cands.append(dict(exchange=exchange, start_time=round(start,3),end_time=round(end,3),duration=round(dur,3),
-                score=score,title=opening[:78],hook=opening,explanation=" · ".join(reasons),
+                        and closed and first["end"]-start<dur*(.49 if brief else .42))
+            if dur<min_duration-.001 and not exchange:
+                continue
+            cands.append(dict(exchange=exchange,turn_end=turn_end, start_time=round(start,3),end_time=round(end,3),duration=round(dur,3),
+                score=score,title=title(opening),hook=opening,explanation=" · ".join(reasons),
                 transcript_excerpt=passage,factor_scores={**vars(factors),"payoff":float(bool(payoff)),
                 "ending":float(complete),"pacing":fit,"Audio pause":int(quiet)*100,
                 "Closing insight":int(takeaway)*100},source_sentence_index=i,last_sentence=j))
@@ -355,6 +367,13 @@ def generate_candidates(
     if style in ("auto","podcast"):
         verify_exchanges(cands,sentences,samples,min(32,max(12,max_candidates*2)))
     for c in cands:
+        if conversational:
+            contextual_score(c,sentences)
+        c["tight_turn"]=bool(c.pop("turn_end") and c["exchange"] and samples is not None
+            and not c["factor_scores"]["Audio pause"] and c["end_time"]-sentences[c["last_sentence"]]["end"]<.12)
+        if c["tight_turn"]:
+            c["score"]=max(0,c["score"]-6)
+            c["explanation"]+=" · tight speaker change, review ending"
         if c.pop("exchange") and style in ("auto","podcast"):
             relevance = c["factor_scores"].get("Answer relevance", 30)
             if relevance >= 18:
@@ -365,7 +384,7 @@ def generate_candidates(
                 c["explanation"] += " · question and response"
     # Prefer clean exits over apparently strong lines running straight into speech.
     if samples is not None and any(c["factor_scores"]["Audio pause"] for c in cands):
-        cands = [c for c in cands if c["factor_scores"]["Audio pause"] or
+        cands = [c for c in cands if c["factor_scores"]["Audio pause"] or c["tight_turn"] or
                  c["end_time"]-sentences[c["last_sentence"]]["end"]>=.12]
     cands = [c for c in cands if c["score"] >= min_score]
     cands.sort(key=lambda c: -c["score"])
@@ -391,6 +410,7 @@ def generate_candidates(
     for i, c in enumerate(selected):
         c.pop("_vector",None)
         c.pop("_ending",None)
+        c.pop("tight_turn",None)
         c["rank"] = i + 1
         c["overlap_group"] = f"group-{i + 1}"
     return selected

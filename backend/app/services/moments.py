@@ -83,6 +83,11 @@ def rerank(candidates, sentences, focus):
         lesson = window[-2:,4:6].max()
         continuity = max(0, float(vectors[i] @ vectors[j])) if i != j else .5
         f = c["factor_scores"]
+        if j>=i+2:
+            body=vectors[i+1:j].mean(axis=0)
+            body=body/max(float(np.linalg.norm(body)),1e-8)
+            drift=float(body @ vectors[i])-max(float(body @ vectors[j]),float(vectors[i] @ vectors[j]))
+            f["Topic drift"]=round(100*min(1,max(0,drift)))
         closure = .4*f["ending"] + .3*f["payoff"] + .3*lesson
         relevance = .65*window[:,7].max() + .35*window[:,7].mean()
         emphasis = window[:,7] if focus else window[:,2:6].max(axis=1)

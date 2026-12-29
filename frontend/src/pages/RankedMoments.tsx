@@ -98,7 +98,11 @@ export default function RankedMomentsPage() {
                 <div className="font-semibold">{c.title}</div>
                 <p className="text-sm text-muted-foreground break-words">{c.explanation}</p>
                 <div className="flex flex-wrap gap-2 my-2">{Object.entries(c.factor_scores||{}).filter(([k])=>/^[A-Z]/.test(k)).map(([k,v])=><span className="rounded bg-secondary px-2 py-1 text-xs" key={k}>{k} {v}/100</span>)}</div>
-                {c.hook && <div className="text-sm text-muted-foreground italic">“{c.hook}”</div>}
+                {c.hook && <div className="text-sm"><strong>Opening</strong> “{c.hook}”</div>}
+                {c.transcript_excerpt&&c.transcript_excerpt!==c.hook&&
+                  <div className="text-sm"><strong>Ending</strong> “{c.transcript_excerpt.trim().split(/(?<=[.!?।？])\s+/).at(-1)}”</div>}
+                {c.explanation?.includes("tight speaker change")&&
+                  <p className="badge-warn self-start">Very short gap before the next speaker. Preview the ending.</p>}
                 <div className="text-xs text-muted-foreground mt-2">{c.topic || "General"} • {c.tone || ""}</div>
               </div>
               <div className="flex items-end gap-2">

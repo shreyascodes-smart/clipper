@@ -4,6 +4,10 @@ This document is the “sit beside the next developer” guide for this project.
 
 ## 1. What this project is
 
+### Phase 3.7 · Editorial work in progress
+
+The first pass builds on the glass branch. In `story.py`, prompt detection and context penalties support the window search in `segmentation.py`. `moments.py` compares the semantic direction of the answer with the final sentence. A short exchange can qualify at eight seconds when it has a full answer before a new prompt or the end of the transcript. Explicit duration settings take priority. Tight changes may appear in automatic results and should be listened to before publication. Ranked Moments shows the opening and closing transcript lines. Use a new recut to evaluate the changes. Existing exports are preserved.
+
 ### Phase 3.6 · Interface preview
 
 The design lives on `ui/glass-workspace`. The top bar switches between Glass UI and Classic UI without remounting the project form. The preference uses `clipper.ui` in the current browser and is independent of `clipper.theme`. Classic keeps the switch, accessibility fixes and Studio safeguards. To recover the exact pre-design code with a clean working tree, run `git switch -c restored-ui before-ui-3.6` from the project root. The tag points to `7cd1cad`. Restart the app after switching versions. Git changes code only. The project database and media remain local.

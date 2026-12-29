@@ -1,5 +1,11 @@
 # Foundation progress
 
+## Phase 3.7 · First editorial pass
+
+Podcast and automatic cuts can keep a complete short answer before the next prompt. Custom targets still apply. The ranking pass penalizes false starts, repeated filler and semantic drift. Ranked Moments pairs the hook with the last transcript sentence. A warning flags tight speaker changes that lack a verified quiet exit. Camera fallback requires a change in mouth activity for a question-driven cut.
+
+Compared the first 6,500 transcript words each from Phelps and Huberman with local audio. The Phelps competitor question moved from outside the top four to first at 57.350–69.106 seconds. The next speaker starts at 69.120 by transcript timing. Check the audio by ear. The comparison prompted additional intro and incomplete-sentence filters. Verified 19 tests, production build and isolated smoke export. No full-length visual or listening review, reference learning or broad multilingual validation yet.
+
 ## Phase 3.6 · Reversible workspace redesign
 
 The glass workspace adds recent clip previews, a responsive shell, grouped project settings, theme-aware controls and a Classic UI switch. The pre-design tag is `before-ui-3.6`. There are no changes to processing, rendering or database code.
